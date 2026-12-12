@@ -1,294 +1,548 @@
 {smcl}
-{* *! version 1.2.0  20nov2025}{...}
+{* *! version 2.0.0  11dec2026}{...}
+{vieweralsosee "[D] import" "help import"}{...}
+{vieweralsosee "[D] import excel" "help import excel"}{...}
+{vieweralsosee "[D] import delimited" "help import delimited"}{...}
+{vieweralsosee "[D] reshape" "help reshape"}{...}
+{vieweralsosee "" "--"}{...}
+{vieweralsosee "xtarimau" "help xtarimau"}{...}
+{vieweralsosee "xtetsu" "help xtetsu"}{...}
+{vieweralsosee "xtrevu" "help xtrevu"}{...}
 {viewerjumpto "Syntax" "xtimportu##syntax"}{...}
 {viewerjumpto "Description" "xtimportu##description"}{...}
-{viewerjumpto "Options" "xtimportu##options"}{...}
+{viewerjumpto "Methods" "xtimportu##methods"}{...}
 {viewerjumpto "Remarks" "xtimportu##remarks"}{...}
 {viewerjumpto "Examples" "xtimportu##examples"}{...}
+{viewerjumpto "Stored results" "xtimportu##results"}{...}
+{viewerjumpto "Warnings and troubleshooting" "xtimportu##warnings"}{...}
+{viewerjumpto "Limitations" "xtimportu##limitations"}{...}
+{viewerjumpto "What's new" "xtimportu##whatsnew"}{...}
 {title:Title}
 
 {phang}
-{bf:xtimportu} {hline 2} Import monthly, quarterly, half-yearly, or yearly time
-series and panel data as {it:panelvar} {it:timevar} {it:valuevar} from a
-supported file format to memory or a file
+{cmd:xtimportu} {hline 2} Import time series and panel data from
+non-trivial spreadsheets and text files (Excel, delimited text, IMF World
+Economic Outlook exports and other formats) as units, a time variable and
+values
+
+{title:Requirements}
+
+{phang}
+Stata 16 or later. No other packages are needed: the file is read with
+{helpb import} (or {helpb use}), and the table is parsed in Mata.
 
 {marker syntax}{...}
 {title:Syntax}
 
 {p 8 17 2}
-{cmdab:xtimportu}
-{it:import syntax}
+{cmd:xtimportu} {it:subcommand} [{cmd:using}] {it:{help filename}}
 [{cmd:,} {it:options}]
 
-{synoptset 35 tabbed}{...}
+{pstd}
+where {it:subcommand} is
+
+{p2colset 9 26 28 2}{...}
+{p2col:{cmdab:exc:el}}an Excel workbook (.xls or .xlsx); a text file with
+an Excel extension, such as the .xls files of the IMF World Economic Outlook
+(WEO) database, is read as delimited text{p_end}
+{p2col:{cmdab:delim:ited}}delimited text (.csv, .tsv, .txt, ...){p_end}
+{p2col:{cmd:use}}a Stata dataset; the variable names form the header{p_end}
+{p2col:{it:other}}any other subcommand of {helpb import} that reads a file
+({cmd:sas}, {cmd:spss}, {cmd:dbase}, ...); the variable names form the
+header{p_end}
+{p2colreset}{...}
+
+{synoptset 32 tabbed}{...}
 {synopthdr}
 {synoptline}
-{syntab:Import data}
-{synopt :{helpb import:{it:* (import options)}}}none or all options from
-        {cmd:import}{p_end}
+{syntab:Reading the file}
+{synopt :{it:import_options}}Options of {helpb import excel} or
+        {helpb import delimited}, such as {opt sheet()}, {opt cellrange()},
+        {opt encoding()} or {opt delimiters()}.{p_end}
+{synopt :{opt pre:format(commands)}}Commands run on the grid of strings
+        before it is parsed (variables {cmd:A}, {cmd:B}, ... of
+        {cmd:import excel} or {cmd:v1}, {cmd:v2}, ... of
+        {cmd:import delimited}).{p_end}
+{synopt :{opt post:format(commands)}}Commands run on the result before it
+        is exported or saved.{p_end}
 
-{syntab:Preformat}
-{synopt :{opth pre:format(strings:string)}}any inbuilt and/or user-defined
-        command with standard Stata syntax, prefix included (omittable){p_end}
+{syntab:Layout}
+{synopt :{opt panel:var(columns)}}Columns that identify the units (default:
+        the shortest set of varying identifier columns, from the left, that
+        identifies the rows).{p_end}
+{synopt :{opt keep(columns)}}Other identifier columns kept as variables (one
+        value per unit; default: the constant identifiers).{p_end}
+{synopt :{opt ser:ies(column)}}A column whose values are the names of the
+        series, e.g. the WEO Subject Code: each series becomes a
+        variable.{p_end}
+{synopt :{opt lab:els(columns)}}Columns whose values label the variables of
+        {opt series()}, e.g. the Subject Descriptor and the Units.{p_end}
+{synopt :{opt re:gex(regex)}}Keeps the rows whose identifiers match a
+        regular expression.{p_end}
+{synopt :{opt en:code(names)}}Replaces the identifiers matched by the
+        alternatives of {opt regex()} with these names, in the same order,
+        separated by {cmd:|}.{p_end}
+{synopt :{opt time:var(column)}}The time column of a long table (default:
+        found automatically).{p_end}
+{synopt :{opt tfor:mat(mask)}}A {help datetime_translation:mask} for the
+        periods, e.g. {cmd:YQ} or {cmd:DMY}, instead of the automatic
+        recognition.{p_end}
+{synopt :{opt tfreq:uency(f)}}The frequency: {cmd:Y}early, {cmd:H}alf-yearly,
+        {cmd:Q}uarterly, {cmd:M}onthly, {cmd:W}eekly or {cmd:D}aily (default:
+        the most frequent one).{p_end}
+{synopt :{opt tstr:ing}}Stores the periods as strings ({cmd:2020},
+        {cmd:2020-Q1}, {cmd:2020-M1}, ...), as version 1 did; the
+        observations stay in time order.{p_end}
 
-{syntab:Process}
-{synopt :{opth panel:var(varname:panelvar)}}unit variable (omittable){p_end}
-{synopt :{opth re:gex(strings:string)}}regular expressions, separated by "|"
-        for multiple matches
-        (omittable){p_end}
-{synopt :{opth en:code(strings:string)}}replacement {help strings:{it:strings}}
-        for each match in {it:regex()}, separated by "|" (omittable){p_end}
-{synopt :{opth time:var(varname:timevar)}}time variable
-        for long data, omitted for wide{p_end}
-{synopt :{opth tfor:mat(strings:string)}}{help strings:{it:s2}} in -ly()
-        {help datetime functions:{it:datetime functions}},
-        for example "M[##]Y" or "[##]YQ" (omittable){p_end}
-{synopt :{opth tfreq:uency(strings:Y|H|Q|M)}}time frequency
-        (yearly, half-yearly, quarterly or monthly){p_end}
-{synopt :{opt drop}}drop yearly sums for half-years,
-        quarters, and months{p_end}
-{synopt :{opt tde:string}}return {help varname:{it:timevar}}
-        in a {help format:{it:%t format}} instead of
-        a {help strings:{it:string}} "####[-T#]" {p_end}
+{syntab:Values}
+{synopt :{opt g:enerate(name)}}The name of the value variable (default:
+        {cmd:value}); with {opt series()} or several value columns, a
+        prefix.{p_end}
+{synopt :{opt float}}Stores the values as {cmd:float}.{p_end}
+{synopt :{opt i:gnore("chars")}}Characters removed from the values.{p_end}
+{synopt :{opt percent}}Divides the values by 100.{p_end}
+{synopt :{opt dpcomma}}Reads the values with a decimal comma (also
+        detected without it; see {it:Methods}).{p_end}
+{synopt :{opt miss:ing(codes)}}Further codes of missing values (several
+        codes are recognized by default; see {it:Methods}).{p_end}
+{synopt :{opt noemp:ty}}Drops observations without any value.{p_end}
+{synopt :{opt agg:regate(stat)}}Combines the repeated rows of a unit and
+        period of a long table with {cmd:mean}, {cmd:sum}, {cmd:first},
+        {cmd:last}, {cmd:min} or {cmd:max}, e.g. monthly data read with
+        {cmd:tfrequency(Y)} (default: the first row is kept).{p_end}
+{synopt :{opt to:string}}Keeps the values as strings.{p_end}
 
-{syntab:Finalize}
-{synopt :{opth g:enerate(strings:string)}}specify the new name
-        for the returned {help varname:{it:valuevar}} (omittable){p_end}
-{synopt :{helpb destring:{it:* (destring options)}}}none or all options
-        from {cmd:destring}{p_end}
-{synopt :{opt to:string}}return {help varname:{it:valuevar}}
-        as a {help strings:{it:string}}, incompatible with
-        {help destring##destring_options:{it:destring options}}{p_end}
-
-{syntab :Save output}
-{p2coldent :* {opt clear}}replace data in memory{p_end}
-{p2coldent :* {helpb export:export(... [using] {it:filename}, ...)}}export
-        data to {help filename:{it:filename}}, forwarded
-        to {cmd:export}{p_end}
-{p2coldent :* {helpb save:{ul:sa}ving([{it:filename}] [, ...])}}save
-        data to {help filename:{it:filename}}, forwarded
-        to {cmd:save} (no {cmd:saveold}){p_end}
+{syntab:Result}
+{synopt :{opt clear}}Leaves the result in memory.{p_end}
+{synopt :{opt export(export_command)}}Exports the result with
+        {helpb export}, e.g.
+        {cmd:export(delimited using f.csv, replace)}.{p_end}
+{synopt :{opt sa:ving(filename[, replace])}}Saves the result as a Stata
+        dataset.{p_end}
 {synoptline}
 {p2colreset}{...}
-{pstd}* One or more of {opt clear}, {opt export(string asis)}
-or {opt saving(string asis)} is/are required.
-{p2colreset}{...}
+{p 4 6 2}
+One or more of {opt clear}, {opt export()} and {opt saving()} is required.
+Without {opt clear}, the data in memory are restored.{p_end}
+{p 4 6 2}
+{it:columns} are given by the names of the variables that {cmd:xtimportu}
+creates from the header (lower case, without spaces, e.g.
+{cmd:weosubjectcode}), by Excel letters ({cmd:A}, {cmd:B}, ...), or as
+{cmd:v1}, {cmd:v2}, ... (the position in the file).{p_end}
+{p 4 6 2}
+The options {opt firstrow}, {opt varnames()}, {opt case()}, {opt force},
+{opt replace}, {opt drop} and {opt tdestring} of version 1 are accepted and
+ignored.{p_end}
 
 {marker description}{...}
 {title:Description}
 
 {pstd}
-{cmd:xtimportu} imports long or wide (pivoted) monthly, quarterly half-yearly
-or yearly time series and panel data from a supported file type using
-standard Stata {helpb import} syntax, filtering cross-sectional units with
-{help f_ustrregexm:{it:regular expressions}} ({ul:case-sensitive!}) and
-{help f_ustrregexm:{it:encoding}} the matches (each match to a string,
-{ul:spaces are replaced with underscores} "_") (if required), and returns
-long data as {help varname:{it:panelvar}} {help varname:{it:timevar}}
-{help varname:{it:valuevar}} to memory and/or to a file using standard Stata
-{helpb export} and/or {helpb save}
-syntax. {ul:Imported data are assumed to be wide if}
-{ul:{help varname:{it:timevar}}} {ul:is omitted}.
+{cmd:xtimportu} imports time series and panel data from tables that
+{helpb import} alone does not turn into a panel: tables with titles, notes
+and footers around the data, periods in the header ("wide" tables) or in a
+column ("long" tables), headers of two rows (years over quarters or months),
+merged cells, identifiers in several columns, several series in one table,
+missing-value codes such as {cmd:n/a} or {cmd:--}, thousands separators and
+decimal commas. Its first aim is the export files of the IMF World Economic
+Outlook database, which are tab-delimited UTF-16 text with an .xls
+extension.
 
 {pstd}
-{cmd:xtimportu} uses (SSC) {helpb sxpose2} in combination with {helpb destring}
-and {helpb reshape} to process wide (pivoted) data and accepts all
-{help destring##destring_options:{it:destring options}}.
+The result has one observation per unit and period: the identifiers (a
+single one is named {cmd:unit}), a time variable named {cmd:year},
+{cmd:halfyear}, {cmd:quarter}, {cmd:month}, {cmd:week} or {cmd:date} with
+the matching {cmd:%t} format, and one or more value variables. The data are
+sorted by the units and the time variable, ready for {helpb xtset} (after
+{helpb encode} of a string unit) or {helpb tsset}.
 
 {pstd}
-For wide (pivoted) data {ul:the first imported row} ({help _variables:{it:_n}}
-== 1) must include future {help varname:{it:timevar}} values (at least
-the years with possible breaks in place of higher frequency) which can be
-achieved with the help of {helpb import:import} and {cmd:xtimportu} subcommand
-options such as
-{help import_excel##import_excel_options:{it:cellrange([start][:end])}}
-or {help xtimportu##options:{it:preformat(string)}}.
+Version 2 is a complete redesign: the table is parsed in Mata, wide tables
+need no transposition (the package {cmd:sxpose2} is no longer used), and the
+periods are read from their labels rather than from their positions.
+
+{marker methods}{...}
+{title:Methods}
 
 {pstd}
-Unicode strings are supported in both
-{help xtimportu##options:{it:regex(string)}}
-and {help xtimportu##options:{it:encode(string)}}.
+{bf:Reading.} The file is read as a grid of strings: {cmd:import excel} with
+{opt allstring} or {cmd:import delimited} with {opt varnames(nonames)} and
+{opt stringcols(_all)}. For delimited text, the encoding (UTF-8, UTF-16 with
+or without a byte-order mark, Latin-1) and the delimiter (tab, semicolon,
+pipe or comma) are detected unless {opt encoding()} or {opt delimiters()} is
+given; quoted cells may contain line breaks ({opt bindquote(strict)}, or
+{opt bindquote(loose)} if that fails). A file with an Excel extension that
+is not a workbook is read as delimited text, and an HTML or XML file (e.g.
+an error page saved under the name of a data file) is rejected. Without
+{opt sheet()}, a workbook whose first sheet has no periods or no values
+(e.g. a README or contents sheet) is read from the next sheet that has them.
+Empty rows and columns are dropped.
 
-{marker options}{...}
-{title:Options}
+{pstd}
+{bf:Periods.} A cell is a period if it reads as one of:
 
-{phang}
-{helpb import:{it:* (import options)}} are none or all options from
-{helpb import} such as
-{help import_delimited##import_delimited_options:{it:import delimited's}}
-{it:delimiters()}, {it:*range()}, {it:as*}, {it:*quotes()}, {it:*rows()}
-{it:*separator()} and {it:parselocale()} or
-{help import_excel##import_excel_options:{it:import excel's}} {it:sheet()},
-{it:cellrange()}, {it:firstrow}, {it:allstring()} and {it:locale()}
-with the exception of {it:varnames()}, {it:firstrow}, {it:case()} and
-{it:clear} which are handled internally and will be ignored (if typed after
-comma in the command).
+{phang2}{c -} a year: {cmd:2020}, {cmd:2020e}, {cmd:2020*}, a fiscal year
+{cmd:2019/20} (the first year);{p_end}
+{phang2}{c -} a half year: {cmd:2020H1}, {cmd:2020S2}, {cmd:H1 2020},
+{cmd:1H 2020};{p_end}
+{phang2}{c -} a quarter: {cmd:2020Q1}, {cmd:2020-Q1}, {cmd:Q1 2020},
+{cmd:1Q2020}, {cmd:2020K1}, {cmd:2020T1}, {cmd:I 2020}, {cmd:2020 IV};{p_end}
+{phang2}{c -} a month: {cmd:2020M01}, {cmd:2020-01}, {cmd:01/2020},
+{cmd:Jan 2020}, {cmd:January 2020}, {cmd:Jan-20}, {cmd:2020 March};{p_end}
+{phang2}{c -} a week: {cmd:2020W05}, {cmd:W5 2020};{p_end}
+{phang2}{c -} a day: {cmd:2020-01-31}, {cmd:31/01/2020}, {cmd:1/31/2020},
+{cmd:31.01.2020}, {cmd:31jan2020}, {cmd:January 31, 2020}, {cmd:21-Mar-76}
+(as Excel shows {cmd:d-mmm-yy}; years 00-50 are 2000-2050).{p_end}
 
-{phang}
-{opth pre:format(strings:string)} is an inbuilt command (including {helpb do}
-and {helpb run}) and/or a user-defined {helpb program} with standard Stata
-syntax (prefix included). Multiple commands (even those containing
-{helpb m3 mata:mata}) can be wrapped into a {mansection P program:[P] program}
-or a DO-file {findalias frdofiles} and passed to {cmd:xtimportu} as one
-command, for example, {cmd:..., preformat({it:myprogram [args], [options]})}
-or {cmd:..., preformat(do {it:filename [args]})}.
+{pstd}
+The order of day and month is taken from the cells that show it (a value
+above 12); otherwise, day-month-year for dots (31.12.2020) and, for slashes
+or dashes, the order that makes every date the first of a month, then
+month-day-year. Days that are
+all first (or all last) days of months become months, quarters, half years
+or years, e.g. 1/1/1991, 1/1/1992, ... are years. With {opt tformat()}, the
+cells are read with the mask instead; with {opt tfrequency()}, days are
+converted to that frequency.
 
-{phang}
-{opth panel:var(varname:panelvar)} is the {varname} of the cross-sectional
-unit(s) (one or multiple) or {ul:the first variable (column)} (if omitted)
-in the imported data. If the data lack {help varname:{it:panelvar}}, either
-a) the use of {helpb import} instead of {cmd:xtimportu} should be considered
-or b) {help varname:{it:panelvar}} should be pre-generated, for example,
-with the help of {help xtimportu##options:{it:preformat(string)}}. 
-{break}{bf:NB} The returned {help varname:{it:panelvar}} has the name
-{bf:"unit"}.
+{pstd}
+{bf:Layout.} Among the first 100 rows, the header is the row with the most
+distinct periods, or a row of years with a row of sub-periods below it
+({cmd:Q1}, {cmd:H1}, {cmd:M01}, {cmd:Jan}, {cmd:I}-{cmd:IV}), where a year
+extends over the empty (merged) cells to its right. Among the first 500
+rows, the time column is the column whose cells are mostly periods with the
+most distinct ones. The table is wide if the header has at least two
+periods and at least as many as the time column; otherwise it is long.
+{opt timevar()} makes it long.
 
-{phang}
-{opth re:gex(strings:string)} is/are regular expression(s), separated by "|"
-for multiple matches, and equal(s) "^.*$" if omitted. The user should note
-that {ul:matching is case-sensitive}!
+{pstd}
+{bf:Wide tables.} The columns of the chosen frequency are kept; columns of
+other frequencies, such as annual totals next to quarters, are left out.
+With {opt tfrequency(Q)} (or {cmd:H}, {cmd:M}) and a header of repeated or
+merged years, the sub-periods are given by the position within each year.
+The data rows are the rows below the header with at least one number (or
+missing code) under the periods; titles, notes, footers and repeated headers
+are left out. The other columns are identifiers; their names come from the
+header (or the rows above it). A first column whose header joins several
+identifiers and the time dimension, as in the Eurostat TSV files
+({cmd:freq,unit,geo\TIME_PERIOD}), is split at the commas.
 
-{phang}
-{opth en:code(strings:string)} is/are {help strings:{it:string}}
-replacement(s) for {help xtimportu##options:{it:regex(string)}}, separated
-by "|". The user should note that
-{ul:spaces in {help strings:{it:string}} will be replaced with underscores}
-"_" (see the example below).
+{pstd}
+{bf:Long tables.} The rows with a period of the chosen frequency are the
+data. Columns that are mostly numbers become value variables; the other
+columns are identifiers, all of which are kept. With {opt tfrequency()},
+periods of a higher frequency (e.g. months for {cmd:Y}) become periods of
+that frequency, and {opt aggregate()} combines them. Columns of whole
+numbers that are constant within each unit next to columns that vary, such
+as the decimals and the unit multiplier of SDMX files, are kept as
+identifiers.
 
-{phang}
-{opth time:var(varname:timevar)} is the {varname} of the date for the imported
-long data. {ul:The data are assumed to be wide if}
-{ul:{help xtimportu##options:{it:timevar(string)}}} {ul:is omitted}.
-{break}{bf:NB} The returned {help varname:{it:timevar}} has the full name
-of {help xtimportu##options:{it:tfrequency(string)}}: {bf:"year"},
-{bf:"halfyear"}, {bf:"quarter"} or {bf:"month"}.
+{pstd}
+{bf:Units.} Without {opt panelvar()}, the units are given by the shortest
+set of identifier columns that vary, from the left, that identifies the rows
+(with {opt series()}, together with the series; in a long table, together
+with the period); constant identifiers, such as the frequency or the unit of
+an SDMX or Eurostat file, are kept as variables. A repeated row (a unit and
+period, or a unit, series and period, seen before) is left out, and the
+first one is kept; in a long table, {opt aggregate()} combines the repeated
+rows instead. A wide table gives every unit all periods, with missing values
+where there are none.
 
-{phang}
-{opth tfor:mat(strings:string)} is the {help strings:{it:s2}} in
-{it:yearly(s1,s2[,Y])}, {it:halfyearly(s1,s2[,Y])},
-{it:quarterly(s1,s2[,Y])} or {it:monthly(s1,s2[,Y])}
-{help datetime functions:{it:datetime functions}}, for example, "M[##]Y" or
-"[##]YQ". If omitted, {cmd:xtimportu} will (re)construct the
-{help varname:{it:timevar}} automatically,
-{ul:starting with "####" or "####-T1"} (always with the first half-year,
-quarter or month in the first year for time frequency higher than yearly) and
-{ul:dropping yearly sums} (for half-years, quarters, and months if such sums
-are present in the data and {help xtimportu##options:{it:drop}} is specified).
-{break}{bf:NB} The user should omit this option for unsupported time formats
-such as "IV/2020" or "2020年11月"!
-
-{phang}
-{opth tfreq:uency(strings:M|Q|H|Y)} is {bf:non-omittable} and is required
-to pass time frequency (yearly, half-yearly, quarterly or monthly) to the
-command.
-
-{phang}
-{opt drop} is required to drop yearly sums for half-years, quarters, and months
-(if such sums are present in the data).
-
-{phang}
-{opt tde:string} is required to return {help varname:{it:timevar}}
-in a {help format:{it:%t format}}, the default {help format:{it:format}}
-is a {help strings:{it:string}} "####", "####-H#", "####-Q#" or "####-M#".
-
-{phang}
-{opth g:enerate(strings:string)} is required to replace the name of
-{help varname:{it:valuevar}}.
-{break}{bf:NB} The returned {help varname:{it:valuevar}} has the default name
-{bf:"value"}.
-
-{phang}
-{helpb destring##options:{it:* (destring options)}} are none or all options
-from {helpb destring} such as {it:ignore()}, {it:float}, {it:percent} or
-{it:dpcomma} with the exception of {it:{ul:g}enerate()}, {it:replace} and
-{it:force} which are handled internally and will be ignored (if typed after
-comma in the command).
-
-{phang}
-{opt to:string} is required to ignore the default {helpb destring} and
-is incompatible with any
-{help destring##destring_options:{it:destring options}}
-(if typed after comma in the command).
-
-{phang}
-{opt clear} is required to replace the data in memory,
-even though the current data have not been saved to disk, otherwise
-{helpb preserve} and {helpb restore} are used.
-
-{phang}
-{helpb export:export(... [using] {it:filename}, ...)} is an
-{help syntax:{it:everything}}-like {it:{help strings:string}} forwarded
-to {cmd:export}. The output file can be
-{helpb import_delimited##export_delimited_options:CSV},
-{helpb import_excel##export_excel_options:Microsoft Excel} or any other
-supported file type {bf:{mansection D export}}.
-
-{phang}
-{helpb save:{ul:sa}ving([{it:filename}] [, ...])} is an
-{help syntax:{it:everything}}-like {it:{help strings:string}} forwarded
-to {cmd:save} ({helpb saveold} is not supported, the user should use
-{help xtimportu##options:{it:clear}} with {cmd:xtimportu} and a separate
-{helpb saveold} command!).
+{pstd}
+{bf:Values.} The default codes of missing values are an empty cell,
+{cmd:.}, {cmd:n/a}, {cmd:na}, {cmd:n.a.}, {cmd:nan}, {cmd:null},
+{cmd:none}, {cmd:-}, {cmd:--}, {cmd:---}, en and em dashes, {cmd:..},
+{cmd:...}, {cmd:x}, {cmd::}, {cmd:ND} (no data) and the Excel errors
+({cmd:#N/A}, {cmd:#VALUE!}, ...). Blanks (also non-breaking), apostrophes
+and commas between groups of three digits are removed ({cmd:1,234.5},
+{cmd:1 234.5}). Commas are decimal separators ({cmd:1,5}, {cmd:1.234,5})
+under {opt dpcomma} or, with a note, when no number in the table has a
+decimal point and either some number can only be read so ({cmd:1,5},
+{cmd:0,123}) or the file is delimited by semicolons or pipes, where
+{cmd:15,278} is 15.278. A Unicode minus is a minus,
+{cmd:(12)} is -12, a trailing {cmd:%} is dropped, and a flag after the value
+({cmd:12.3 p}, as in Eurostat tables) or a trailing {cmd:*} is ignored. Any
+other text is a missing value; the number of such cells is reported.
 
 {marker remarks}{...}
 {title:Remarks}
 
 {pstd}
-{cmd:xtimportu} is not a replacement tool for {helpb import} and was designed
-to help automate data collection! {cmd:xtimportu} is preferable to {cmd:import}
-if the data require filtering and/or they are wide (pivoted).
+{bf:IMF World Economic Outlook.} An export of the WEO database
+({browse "https://www.imf.org/en/Publications/WEO/weo-database"}) is read
+by
+
+{p 8 8 2}
+{cmd:. xtimportu excel WEOOct2025all.xls, clear}
 
 {pstd}
-To build a dataset from several hundred CSV, Microsoft Excel or other supported
-file types, the user may want to code a loop using {cmd:xtimportu},
-{helpb append}, {helpb merge} or {helpb frlink} - {helpb frget}. Input files
-can be pre-processed with a user-defined program passed to {cmd:xtimportu}
-in {help xtimportu##options:{it:preformat(string)}} to ensure same
-{help import_excel##import_excel_options:{it:cellrange([start][:end])}} or
-{help xtimportu##options:{it:other options}} for each file.
+which gives the units {cmd:weocountrycode}, {cmd:iso} and
+{cmd:weosubjectcode} and one variable {cmd:value}; and, with one variable
+per series,
+
+{p 8 8 2}
+{cmd:. xtimportu excel WEOOct2025all.xls, clear panelvar(iso) keep(country)}
+{cmd:series(weosubjectcode) labels(subjectdescriptor units)}
 
 {pstd}
-For detailed information on {cmd:sxpose2}, see {helpb sxpose2}.
+The column "Estimates Start After" can be kept with
+{cmd:keep(estimatesstartafter)}. Download files of a selection of countries
+and subjects have the same layout.
+
+{pstd}
+{bf:Several sheets or files.} {cmd:xtimportu} reads one sheet of one file at
+a time (the first sheet with periods unless {opt sheet()} is given). Loops
+with {helpb append}, {helpb merge} or {helpb frames} combine them, e.g. with
+{opt saving()} for each file.
+
+{pstd}
+{bf:Checking the result.} The summary line reports the layout, the header
+row, the number of units and periods and the range of the periods; the
+stored results add the number of non-numeric cells and of repeated rows. If
+the header or the time column is not the intended one, {opt preformat()}
+(e.g. {cmd:preformat(drop in 1/3)}), {opt cellrange()}, {opt timevar()},
+{opt tformat()} or {opt tfrequency()} settle it.
+
+{pstd}
+{bf:Equivalents in other languages.} The same importer is available in R
+({browse "https://github.com/econcz/rpanelimport":rpanelimport}), Python
+({browse "https://github.com/econcz/pypanelimport":pypanelimport}), Julia
+({browse "https://github.com/econcz/PanelImport.jl":PanelImport.jl}) and
+MATLAB/GNU Octave
+({browse "https://github.com/econcz/mpanelimport":mpanelimport}), each with
+the function {cmd:panelimport()}. They read the same files into the same
+units, periods, values and labels, e.g. for the second call of Example 5:
+
+{p 8 8 2}
+R: {cmd:panelimport("weo.xls", panel = "iso", keep = "country",}
+{cmd:series = "weosubjectcode", labels = c("subjectdescriptor", "units"))}
+{break}Python: {cmd:panelimport("weo.xls", panel="iso", keep="country",}
+{cmd:series="weosubjectcode", labels=["subjectdescriptor", "units"])}
+{break}Julia: {cmd:panelimport("weo.xls"; panel="iso", keep="country",}
+{cmd:series="weosubjectcode", labels=["subjectdescriptor", "units"])}
+{break}MATLAB/Octave: {cmd:panelimport('weo.xls', 'panel', 'iso', 'keep',}
+{cmd:'country', 'series', 'weosubjectcode', 'labels',}
+{cmd:{c -(}'subjectdescriptor', 'units'{c )-})}
+
+{pstd}
+Their READMEs contain similar examples with their output; a battery of 964
+files and option sets (IMF, World Bank, Eurostat, OECD, ECB, FRED and other
+sources, and generated tables) gives the same result in all five languages.
 
 {marker examples}{...}
 {title:Examples}
 
-        ****
-        * Example: FDI matrix from UNCTAD's Bilateral FDI statistics
-        * (historical data, 2000–2014). To be run as a DO file
-        ****
+{pstd}
+The examples create their files from Stata datasets, so that they can be
+run as they are.
 
-        * RegEx for the EU-28, case sensitive! "{c -(}0,{c )-}$"
-        * (0 or more non-word characters) excludes Netherlands Antilles
-        * unoptimized, illustration only
-        {cmd:. local regex "Austria|Belgium|Bulgaria|Croatia|Cyprus|"}
-        {cmd:. local regex "`regex'Czech Republic|Denmark|Estonia|Finland|"}
-        {cmd:. local regex "`regex'France|Germany|Greece|Hungary|Ireland|"}
-        {cmd:. local regex "`regex'Italy|Latvia|Lithuania|Luxembourg|Malta|"}
-        {cmd:. local regex "`regex'Netherlands\W{c -(}0,{c )-}$|Poland|"}
-        {cmd:. local regex "`regex'Portugal|Romania|Slovakia|Slovenia|Spain|"}
-        {cmd:. local regex "`regex'Sweden|United Kingdom"}
+        * Example 1: a wide Excel sheet, one column per year
+        * sample (Grunfeld's investment data, 10 firms, 1935-1954)
+        {cmd:. webuse grunfeld, clear}
+        {cmd:. keep company year invest}
+        {cmd:. reshape wide invest, i(company) j(year)}
+        {cmd:. foreach v of varlist invest* {c -(}}
+        {cmd:.     label variable `v' "`=substr("`v'", 7, .)'"}
+        {cmd:. {c )-}}
+        {cmd:. export excel using grunfeld.xlsx, firstrow(varlabels) replace}
 
-        * UNCTAD's (United Nations Conference on Trade and Development)
-        * file URL for the U.S.
-        {cmd:. local url "https://unctad.org/system/files/"}
-        {cmd:. local url "`url'non-official-document/webdiaeia2014d3_USA.xls"}
+        * the sheet: company, 1935, 1936, ..., 1954
+        {cmd:. xtimportu excel grunfeld.xlsx, clear generate(invest) float}
+        {cmd:. xtset unit year}
 
-        * import the panel data to memory, export a copy as a CSV file
-        {cmd:. view browse "`url'"}
-        {cmd:. xtimportu excel {My Downloads}/webdiaeia2014d3_USA.xls,} ///
-        {cmd:      sheet("inflows") cellrange(E5)} ///
-        {cmd:      regex(`regex') tfreq(Y) clear tde} ///
-        {cmd:      export(delimited "./usa_fdi_matrix.csv", replace)}
+        * Example 2: a semicolon-delimited file with a title, decimal commas,
+        * a missing-value code and a note below the data
+        {cmd:. tempname f}
+        {cmd:. file open `f' using gdp.csv, write replace}
+        {cmd:. file write `f' "Table 1. Real GDP growth, percent" _n _n}
+        {cmd:. file write `f' "Country;2020Q1;2020Q2;2020Q3" _n}
+        {cmd:. file write `f' "Austria;-2,4;-11,8;11,3" _n}
+        {cmd:. file write `f' "Czechia;-3,1;-8,9;n/a" _n _n}
+        {cmd:. file write `f' "Note: preliminary" _n}
+        {cmd:. file close `f'}
 
-        * rename variables to form the 28x1 aka the EU-28 x U.S. FDI matrix,
-        * unit: million USD
-        {cmd:. rename unit from}
-        {cmd:. rename value to_USA}
+        * quarters 2020q1-2020q3; Czechia's 2020q3 is missing
+        {cmd:. xtimportu delimited gdp.csv, clear dpcomma}
+        {cmd:. list}
 
-        * xtset data
-        {cmd:. encode from, gen(id)}
+        * Example 3: a header of two rows, years over quarters
+        {cmd:. putexcel set quarters.xlsx, replace}
+        {cmd:. putexcel A1 = "Region" B1 = 2020 F1 = 2021}
+        {cmd:. putexcel B2 = "Q1" C2 = "Q2" D2 = "Q3" E2 = "Q4" F2 = "Q1" }{...}
+{cmd:G2 = "Q2"}
+        {cmd:. putexcel A3 = "North" B3 = 1 C3 = 2 D3 = 3 E3 = 4 F3 = 5 }{...}
+{cmd:G3 = 6}
+        {cmd:. putexcel A4 = "South" B4 = 7 C4 = 8 D4 = 9 E4 = 10 F4 = 11 }{...}
+{cmd:G4 = 12}
+        {cmd:. putexcel save}
+
+        * 2020q1-2021q2 for North and South
+        {cmd:. xtimportu excel quarters.xlsx, clear}
+        {cmd:. list, sepby(unit)}
+
+        * Example 4: a long table of daily data
+        {cmd:. sysuse sp500, clear}
+        {cmd:. export delimited date open close using sp500.csv, replace}
+
+        * a single series: date (%td), open and close
+        {cmd:. xtimportu delimited sp500.csv, clear}
+        {cmd:. tsset date}
+
+        * Example 5: the layout of the IMF World Economic Outlook database
+        * (tab-delimited text with an .xls extension, as the WEO exports)
+        {cmd:. file open `f' using weo.xls, write replace}
+        {cmd:. file write `f' "WEO Country Code" _tab "ISO" _tab }{...}
+{cmd:"WEO Subject Code" _tab "Country" _tab "Subject Descriptor" _tab }{...}
+{cmd:"Units" _tab "2020" _tab "2021" _tab "Estimates Start After" _n}
+        {cmd:. file write `f' "935" _tab "CZE" _tab "NGDP_RPCH" _tab }{...}
+{cmd:"Czech Republic" _tab "Gross domestic product, constant prices" _tab }{...}
+{cmd:"Percent change" _tab "-5.5" _tab "3.5" _tab "2021" _n}
+        {cmd:. file write `f' "935" _tab "CZE" _tab "LUR" _tab }{...}
+{cmd:"Czech Republic" _tab "Unemployment rate" _tab }{...}
+{cmd:"Percent of total labor force" _tab "2.6" _tab "2.8" _tab "2021" _n}
+        {cmd:. file write `f' "936" _tab "SVK" _tab "NGDP_RPCH" _tab }{...}
+{cmd:"Slovak Republic" _tab }{...}
+{cmd:"Gross domestic product, constant prices" _tab }{...}
+{cmd:"Percent change" _tab "-3.3" _tab "4.9" _tab "2021" _n}
+        {cmd:. file write `f' "936" _tab "SVK" _tab "LUR" _tab }{...}
+{cmd:"Slovak Republic" _tab "Unemployment rate" _tab }{...}
+{cmd:"Percent of total labor force" _tab "6.7" _tab "n/a" _tab "2021" _n}
+        {cmd:. file write `f' _n "International Monetary Fund, World }{...}
+{cmd:Economic Outlook Database" _n}
+        {cmd:. file close `f'}
+
+        * one variable value; the units are weocountrycode, iso and
+        * weosubjectcode
+        {cmd:. xtimportu excel weo.xls, clear}
+
+        * one variable per subject (lur, ngdp_rpch), labeled by the
+        * descriptor and the units; the unit is the ISO code
+        {cmd:. xtimportu excel weo.xls, clear panelvar(iso) keep(country) }{...}
+{cmd:series(weosubjectcode) labels(subjectdescriptor units)}
+        {cmd:. describe}
+        {cmd:. encode unit, generate(id)}
         {cmd:. xtset id year}
+
+        * Example 6: selecting and renaming units, and saving the result
+        {cmd:. xtimportu excel weo.xls, regex("CZE|SVK") encode("Czechia|}{...}
+{cmd:Slovakia") panelvar(iso) series(weosubjectcode) }{...}
+{cmd:saving(weo.dta, replace)}
+        {cmd:. return list}
+
+{marker results}{...}
+{title:Stored results}
+
+{pstd}
+{cmd:xtimportu} stores the following in {cmd:r()}:
+
+{synoptset 23 tabbed}{...}
+{p2col 5 23 26 2: Scalars}{p_end}
+{synopt:{cmd:r(N)}}number of observations{p_end}
+{synopt:{cmd:r(N_g)}}number of units{p_end}
+{synopt:{cmd:r(T)}}number of periods{p_end}
+{synopt:{cmd:r(header)}}row of the header in the file (0 if none){p_end}
+{synopt:{cmd:r(nonnumeric)}}number of non-numeric cells set to
+missing{p_end}
+{synopt:{cmd:r(duplicates)}}number of repeated rows left out{p_end}
+
+{p2col 5 23 26 2: Macros}{p_end}
+{synopt:{cmd:r(layout)}}{cmd:wide} or {cmd:long}{p_end}
+{synopt:{cmd:r(freq)}}frequency: {cmd:yearly}, {cmd:half-yearly},
+{cmd:quarterly}, {cmd:monthly}, {cmd:weekly} or {cmd:daily}{p_end}
+{synopt:{cmd:r(first)}}first period{p_end}
+{synopt:{cmd:r(last)}}last period{p_end}
+{synopt:{cmd:r(panelvar)}}identifiers of the units{p_end}
+{synopt:{cmd:r(timevar)}}time variable{p_end}
+{synopt:{cmd:r(varlist)}}value variables{p_end}
+{synopt:{cmd:r(keep)}}variables of {opt keep()} (and the other identifiers
+of a long table){p_end}
+{synopt:{cmd:r(encoding)}}detected encoding of delimited text{p_end}
+{synopt:{cmd:r(delimiter)}}detected delimiter of delimited text{p_end}
+{p2colreset}{...}
+
+{marker warnings}{...}
+{title:Warnings and troubleshooting}
+
+{pstd}
+{cmd:xtimportu} stops with an error message in the following cases:
+
+{phang2}{c -} {it:no time periods found in the header or in a column}
+(r(459)): the periods are not recognized; use {opt tformat()}, or
+{opt preformat()} to bring them to a known form;{p_end}
+{phang2}{c -} {it:no ... periods in the header} (r(459)): no period of the
+frequency of {opt tfrequency()};{p_end}
+{phang2}{c -} {it:more than 4 columns for 2020; use preformat() to drop}
+{it:totals} (r(198)): a year repeated more often than the periods of
+{opt tfrequency()}, e.g. quarters and an annual total under the same
+year;{p_end}
+{phang2}{c -} {it:no data rows below the header} (r(2000)): no numbers
+under the periods;{p_end}
+{phang2}{c -} {it:no rows match regex()} (r(2000));{p_end}
+{phang2}{c -} {it:no value columns next to the time column} (r(459)): a
+long table without numbers;{p_end}
+{phang2}{c -} {it:... is an HTML or XML file, not a table} (r(610)): the
+download returned a web page or an XML message (e.g. SDMX-ML) instead of a
+table;{p_end}
+{phang2}{c -} {it:panelvar(): column ... not found} (r(111)): see the names
+of the columns under {it:Syntax};{p_end}
+{phang2}{c -} {it:series() requires a wide table} (r(198)).{p_end}
+
+{pstd}
+Notes report the columns of other frequencies, repeated periods and rows
+left out and the number of non-numeric cells, which may point to a missing
+{opt dpcomma} or {opt missing()}.
+
+{marker limitations}{...}
+{title:Limitations}
+
+{phang}{c -} {bf:One table per call.} Several tables stacked in one sheet
+are read as one, with the header of the first; {opt cellrange()} or
+{opt preformat()} selects one of them.{p_end}
+
+{phang}{c -} {bf:Ambiguous labels.} A header such as {cmd:2000/01} is read
+as a month (January 2000) unless the whole header is made of fiscal years;
+a number between 1600 and 2299 in the header is a year.{p_end}
+
+{phang}{c -} {bf:Times of day.} Clock times are not periods; dates with a
+time keep the date.{p_end}
+
+{marker whatsnew}{...}
+{title:What's new in version 2.0.0}
+
+{pstd}
+Version 2.0.0 is a complete redesign in Mata:
+
+{p 8 10 2}
+- the file is read as a grid of strings, and the header, the time column,
+the identifiers, the data rows and the values are found in it; wide tables
+need no transposition, and {cmd:sxpose2} is no longer installed;{p_end}
+{p 8 10 2}
+- the IMF World Economic Outlook exports (UTF-16 text with an .xls
+extension) and delimited text in any common encoding and delimiter are
+read directly;{p_end}
+{p 8 10 2}
+- periods are read from their labels at all frequencies (also weeks and
+days), in many forms, from two-row headers and from Excel dates; the
+frequency is found, and {opt tfrequency()} is optional;{p_end}
+{p 8 10 2}
+- long tables, several identifiers, {opt series()}, {opt labels()},
+{opt keep()}, {opt missing()}, {opt noempty}, {opt aggregate()},
+{opt postformat()} and the subcommands {cmd:use} and the other ones of
+{helpb import} are new;{p_end}
+{p 8 10 2}
+- SDMX files (Eurostat, OECD, ECB) and Eurostat TSV files are read without
+preparation: constant identifiers and attributes are kept as variables, and
+joined identifiers are split;{p_end}
+{p 8 10 2}
+- the time variable is numeric with a {cmd:%t} format; {opt tstring} gives
+the strings of version 1, in time order (version 1 sorted them as text, so
+that {cmd:2020-M10} came before {cmd:2020-M2});{p_end}
+{p 8 10 2}
+- missing-value codes, thousands separators, negative values in parentheses
+and flags are handled, decimal commas are detected, and the results are
+stored in {cmd:r()};{p_end}
+{p 8 10 2}
+- column names drop leading digits ({cmd:1 AUD} gives {cmd:aud}), and the
+original header is kept as the variable label.{p_end}
 
 {title:Author}
 
@@ -297,6 +551,10 @@ For detailed information on {cmd:sxpose2}, see {helpb sxpose2}.
 {break}Prague University of Economics and Business
 {break}Prague, Czech Republic
 {break}{browse "mailto:ilya.bolotov@vse.cz":ilya.bolotov@vse.cz}
+
+{pstd}
+Version 2.0.0 was prepared with the assistance of Claude (Anthropic), an AI
+assistant.
 
 {pstd}
     Thanks for citing this software and my works on the topic:
