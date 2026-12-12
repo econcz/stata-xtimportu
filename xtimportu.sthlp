@@ -267,17 +267,31 @@ other text is a missing value; the number of such cells is reported.
 {title:Remarks}
 
 {pstd}
-{bf:IMF World Economic Outlook.} An export of the WEO database
-({browse "https://www.imf.org/en/Publications/WEO/weo-database"}) is read
-by
+{bf:IMF World Economic Outlook.} The WEO database
+({browse "https://data.imf.org/en/datasets/IMF.RES:WEO"}) is exported as an
+Excel workbook with a cover sheet and the sheets {it:Countries},
+{it:Country Groups} and {it:Commodity Prices}, one row per series and one
+column per year. The command
 
 {p 8 8 2}
-{cmd:. xtimportu excel WEOOct2025all.xls, clear}
+{cmd:. xtimportu excel WEOOct2026all.xlsx, clear}
 
 {pstd}
-which gives the units {cmd:weocountrycode}, {cmd:iso} and
-{cmd:weosubjectcode} and one variable {cmd:value}; and, with one variable
-per series,
+skips the cover sheet, reads {it:Countries} and gives the variable
+{cmd:unit} with the series codes (e.g. {cmd:CZE.NGDP_RPCH.A}) and one
+variable {cmd:value}; with one variable per indicator,
+
+{p 8 8 2}
+{cmd:. xtimportu excel WEOOct2026all.xlsx, clear panelvar(countryid)}
+{cmd:keep(country) series(indicatorid) labels(indicator)}
+
+{pstd}
+gives one observation per country and year, 1980-2031, and variables such
+as {cmd:ngdp_rpch} and {cmd:lur} labeled with the indicator names; add
+{cmd:sheet("Country Groups")} for the groups. Older exports, tab-delimited
+text files with an {cmd:.xls} extension ({cmd:WEOOct2025all.xls}), have the
+columns WEO Country Code, ISO, WEO Subject Code, Country, Subject
+Descriptor, Units and so on, and are read by
 
 {p 8 8 2}
 {cmd:. xtimportu excel WEOOct2025all.xls, clear panelvar(iso) keep(country)}
@@ -340,9 +354,9 @@ run as they are.
         {cmd:. webuse grunfeld, clear}
         {cmd:. keep company year invest}
         {cmd:. reshape wide invest, i(company) j(year)}
-        {cmd:. foreach v of varlist invest* {c -(}}
-        {cmd:.     label variable `v' "`=substr("`v'", 7, .)'"}
-        {cmd:. {c )-}}
+        * the years become the labels of invest1935, ..., invest1954
+        {cmd:. mata: v = st_varname(2..st_nvar()); for (j = 1; }{...}
+{cmd:j <= cols(v); j++) st_varlabel(v[j], substr(v[j], 7, .))}
         {cmd:. export excel using grunfeld.xlsx, firstrow(varlabels) replace}
 
         * the sheet: company, 1935, 1936, ..., 1954
@@ -516,9 +530,10 @@ Version 2.0.0 is a complete redesign in Mata:
 the identifiers, the data rows and the values are found in it; wide tables
 need no transposition, and {cmd:sxpose2} is no longer installed;{p_end}
 {p 8 10 2}
-- the IMF World Economic Outlook exports (UTF-16 text with an .xls
-extension) and delimited text in any common encoding and delimiter are
-read directly;{p_end}
+- the IMF World Economic Outlook exports, both the current Excel
+workbooks and the older UTF-16 text files with an .xls extension, and
+delimited text in any common encoding and delimiter are read
+directly;{p_end}
 {p 8 10 2}
 - periods are read from their labels at all frequencies (also weeks and
 days), in many forms, from two-row headers and from Excel dates; the
