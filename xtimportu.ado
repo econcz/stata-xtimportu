@@ -1,4 +1,4 @@
-*! version 2.0.2  13dec2026  I I Bolotov
+*! version 2.0.3  13dec2026  I I Bolotov
 program define xtimportu, rclass
 	version 16.0
 	/*
@@ -70,6 +70,7 @@ program define xtimportu, rclass
 	loc enc
 	loc dlm
 	if inlist("`sub'", "excel", "delimited") {
+		confirm file `"`file'"'
 		mata: st_local("kind", _xu_kind(st_local("file")))
 		if "`kind'" == "markup" {
 			di as err `"`file' is an HTML or XML file, not a table"'
@@ -105,13 +106,16 @@ program define xtimportu, rclass
 				`"delimiters("`dlm'")"')
 		}
 		// quoted cells may contain line breaks (loose binding if it fails);
-		// they are kept as in the file (CR LF or LF)
-		loc eol "text"
+		// import delimited can read both CR LF and CR as CR. When a cell
+		// contains CR, compare with a copy in which lone CR becomes LF.
 		loc bq = cond(ustrregexm(`"`lo'"', "(^| )bind"), "", "bindquote(strict)")
-		cap qui import delimited using `"`file'"', varnames(nonames)		///
-			stringcols(_all) `encopt' `delopt' `bq' clear `options'
-		if _rc qui import delimited using `"`file'"', varnames(nonames)	///
-			stringcols(_all) `encopt' `delopt' clear `options'
+		loc opts `"varnames(nonames) stringcols(_all) `encopt' `delopt' clear `options'"'
+		cap qui import delimited using `"`file'"', `bq' `opts'
+		if _rc {
+			loc bq
+			qui import delimited using `"`file'"', `opts'
+		}
+		mata: _xu_breaks()
 	}
 	else if "`sub'" == "use" {
 		qui use `"`file'"', clear
@@ -278,13 +282,90 @@ string scalar _xu_delim(string scalar f, string scalar enc)
 	return(bj == 1 ? "tab" : d[bj])
 }
 
+/* Recover CR LF without changing a lone CR. Only a file with CR in a cell
+   needs a second read. Work in bytes so the original encoding is preserved. */
+void _xu_breaks()
+{
+	real scalar j, i, k, fi, fo, n, p, other
+	real rowvector a, pos, pairs
+	real colvector ix
+	string matrix G
+	string scalar s, t, cr, lf, enc, tmp, tail, b
+	cr = char(13)
+	lf = char(10)
+	for (j = 1; j <= st_nvar(); j++) {
+		if (any(strpos(st_sdata(., j), cr))) break
+	}
+	if (j > st_nvar()) return
+	G = st_sdata(., .)
+	enc = _xu_enc(st_local("file"))
+	other = enc == "utf-16be" ? -1 : 1
+	if (substr(enc, 1, 6) == "utf-16") {
+		cr = ustrto(cr, enc, 1)
+	}
+	tmp = st_tempfilename()
+	fi = fopen(st_local("file"), "r")
+	fo = fopen(tmp, "w")
+	tail = ""
+	n = strlen(cr)
+	while ((b = fread(fi, 1048576)) != J(0, 0, "")) {
+		b = tail + b
+		p = strlen(b) - n
+		tail = ascii(substr(b, p + 1, n)) == ascii(cr) ? cr : ""
+		if (tail != "") b = substr(b, 1, p)
+		/* Mark only lone CR. Keeping CR LF intact avoids joining a
+		   preceding CR to its LF or losing a following blank line. */
+		if (strlen(b)) {
+			a = ascii(b), J(1, n, 0)
+			pos = selectindex(a :== 13)
+			if (n == 2 & cols(pos)) {
+				pos = select(pos, mod(pos, 2) :== (other == 1))
+				if (cols(pos)) pos = select(pos, a[pos :+ other] :== 0)
+			}
+			if (cols(pos)) {
+				pairs = select(pos, a[pos :+ n] :== 10)
+				if (n == 2 & cols(pairs))
+					pairs = select(pairs, a[pairs :+ n :+ other] :== 0)
+				a[pos] = J(1, cols(pos), 10)
+				if (cols(pairs)) a[pairs] = J(1, cols(pairs), 13)
+				b = char(a[1..strlen(b)])
+			}
+		}
+		fwrite(fo, b)
+	}
+	if (tail != "") fwrite(fo, n == 1 ? lf : ustrto(lf, enc, 1))
+	fclose(fi)
+	fclose(fo)
+	stata("quietly import delimited using " + char(34) + tmp + char(34) +
+		", " + st_local("bq") + " " + st_local("opts"))
+	cr = char(13)
+	lf = char(10)
+	for (j = 1; j <= cols(G); j++) {
+		ix = selectindex(strpos(G[., j], cr))
+		for (i = 1; i <= length(ix); i++) {
+			s = G[ix[i], j]
+			t = st_sdata(ix[i], j)
+			for (k = strlen(s); k >= 1; k--) {
+				if (substr(s, k, 1) == cr & substr(t, k, 1) == cr)
+					s = substr(s, 1, k) + lf + substr(s, k + 1, .)
+			}
+			G[ix[i], j] = s
+		}
+	}
+	for (j = 1; j <= cols(G); j++) {
+		if (any(strpos(G[., j], cr))) {
+			stata("quietly recast strL " + st_varname(j))
+			st_sstore(., j, G[., j])
+		}
+	}
+}
+
 /* ------------------------------------------------------------------------- */
 /* the grid                                                                  */
 /* ------------------------------------------------------------------------- */
 string matrix _xu_grid(real scalar hdr, string rowvector vn)
 {
 	real scalar i, j, k
-	real colvector b
 	string matrix G
 	string colvector s
 	string scalar f
@@ -304,19 +385,7 @@ string matrix _xu_grid(real scalar hdr, string rowvector vn)
 		}
 	}
 	if (hdr) G = vn \ G
-	G = ustrtrim(G)
-	/* line breaks within quoted cells of a text file as in the file: CR LF */
-	/* is read as CR, which becomes CR LF again; LF stays LF              */
-	if (st_local("eol") != "") {
-		for (j = 1; j <= cols(G); j++) {
-			b = selectindex(strpos(G[., j], char(13)))
-			for (i = 1; i <= length(b); i++) {
-				f = subinstr(G[b[i], j], char(13) + char(10), char(13), .)
-				G[b[i], j] = subinstr(f, char(13), char(13) + char(10), .)
-			}
-		}
-	}
-	return(G)
+	return(ustrtrim(G))
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1127,7 +1196,7 @@ void _xu_main()
 	real matrix P, Ph, P2, X, M, V, Fl
 	real rowvector cc, pc, sel, ic, pcol, kcol, idx, ord, tt, kv
 	real colvector rr, Dr, ok, u, s, rep, srep, base, keep, isnum, miss, tv,
-		ne, ot
+		ne, ot, daily, reported
 	real scalar hdr, F, R, C, nr, r, best, h, two, lc, tcol, j, c, cnt, wide,
 		ng, ns, nT, N, i, k, dup, nonnum, d0, sc, n1, nl, tos, nk
 	hdr  = strtoreal(st_local("_xu_hdr"))
@@ -1178,11 +1247,12 @@ void _xu_main()
 	nl = min((R, 500))
 	if (st_local("timevar") != "") {
 		hd = J(1, C, "")
-		for (j = 1; j <= C; j++) {
-			for (r = 1; r <= min((R, 20)); r++) {
+		for (r = 1; r <= R; r++) {
+			for (j = 1; j <= C; j++) {
 				if (_xu_name(G[r, j], "") == _xu_name(st_local("timevar"), "-"))
 					hd[j] = G[r, j]
 			}
+			if (any(hd :!= "")) break
 		}
 		kv = _xu_cols(st_local("timevar"), vn, hd, vn, cc, "timevar()")
 		if (cols(kv) != 1) {
@@ -1419,7 +1489,9 @@ void _xu_main()
 		errprintf("series() requires a wide table\n")
 		exit(198)
 	}
-	P = _xu_perv(G[., tcol], mask, F)
+	P = _xu_perv(G[., tcol], mask, 365)
+	daily = P[., 2] :== 365
+	P = _xu_days(P, F)
 	/* the header is the row above the first period of any frequency, or   */
 	/* the row of the name of timevar() above it                           */
 	Dr = selectindex(P[., 2] :< .)
@@ -1498,6 +1570,17 @@ void _xu_main()
 	if (cols(pcol)) key = _xu_key(S[., pcol])
 	else            key = J(rows(Dr), 1, "")
 	u   = _xu_group(key :+ char(31) :+ strofreal(tv, "%12.0f"), ng)
+	/* A reported total supersedes converted days only for its own key. */
+	if (F <= 12 & any(daily[Dr]) & !all(daily[Dr])) {
+		reported = J(ng, 1, 0)
+		for (i = 1; i <= rows(Dr); i++) if (!daily[Dr[i]]) reported[u[i]] = 1
+		keep = !daily[Dr] :| !reported[u, .]
+		Dr = select(Dr, keep)
+		S  = select(S, keep)
+		X  = select(X, keep)
+		tv = select(tv, keep)
+		u  = select(u, keep)
+	}
 	rep = J(ng, 1, 0)
 	for (i = 1; i <= rows(Dr); i++) if (!rep[u[i]]) rep[u[i]] = i
 	dup = rows(Dr) - ng
@@ -1655,4 +1738,3 @@ void _xu_finish(string rowvector pv, string rowvector kv, string scalar tv,
 		nonnum)
 }
 end
-* an extra line to even the total number

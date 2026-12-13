@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.0.2  13dec2026}{...}
+{* *! version 2.0.3  13dec2026}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] import excel" "help import excel"}{...}
 {vieweralsosee "[D] import delimited" "help import delimited"}{...}
@@ -171,13 +171,15 @@ stringcols(_all)}. For delimited text, the encoding (UTF-8, UTF-16 with or
 without a byte-order mark, Latin-1) and the delimiter (tab, semicolon, pipe or
 comma) are detected unless {opt encoding()} or {opt delimiters()} is given;
 quoted cells may contain line breaks ({opt bindquote(strict)}, or {opt
-bindquote(loose)} if that fails), which are kept as in the file (CR LF or LF).
+bindquote(loose)} if that fails). CR, LF and CR LF are kept as in the file.
 A file with an Excel extension
 that is not a workbook is read as delimited text, and an HTML or XML file (e.g.
 an error page saved under the name of a data file) is rejected. Without {opt
 sheet()}, a workbook whose first sheet has no periods or no values (e.g. a
 README or contents sheet) is read from the next sheet that has them. Empty rows
-and columns are dropped.
+and columns are dropped. In {opt cellrange()}, give the first cell (e.g.
+{cmd:B2}), the last cell ({cmd::C3}) or both ({cmd:A1:C3}). Reversed
+endpoints and cells beyond the last used row or column give r(198).
 
 {pstd}
 {bf:Periods.} A cell is a period if it reads as one of:
@@ -213,7 +215,7 @@ extends over the empty (merged) cells to its right. Among the first 500
 rows, the time column is the column whose cells are mostly periods with the
 most distinct ones. The table is wide if the header has at least two
 periods and at least as many as the time column; otherwise it is long.
-{opt timevar()} makes it long.
+{opt timevar()} makes it long. A named time column can start below row 20.
 
 {pstd}
 {bf:Wide tables.} The columns of the chosen frequency are kept; columns of
@@ -228,7 +230,15 @@ identifiers and the time dimension, as in the Eurostat TSV files
 ({cmd:freq,unit,geo\TIME_PERIOD}), is split at the commas.
 
 {pstd}
-{bf:Long tables.} The rows with a period of the chosen frequency are the data;
+{bf:Long tables.} When {opt tfrequency()} requests years, half years,
+quarters or months, a row reported at that frequency takes precedence
+over daily rows for the same unit and period, regardless of row order.
+Daily rows can still supply other units and periods. Only the remaining
+rows count as duplicates or enter {opt aggregate()}. Days cannot be
+converted to weeks.
+
+{pstd}
+The rows with a period of the chosen frequency are the data;
 the header is the row above the first period of any frequency, or the row above
 it that holds the name given in {opt timevar()}. Columns that are mostly numbers
 become value variables; the other columns are identifiers, all of which are
@@ -533,6 +543,14 @@ limit of Stata; the Python, R, Julia and MATLAB/Octave versions keep them
 whole.{p_end}
 
 {marker whatsnew}{...}
+{title:What's new in version 2.0.3}
+
+{pstd}
+A reported total and its daily observations are no longer counted twice.
+The search for a named time column no longer stops at row 20. A lone CR
+in a quoted field stays a single CR, even in a file with CR LF. A missing
+file gives r(601) before the file type is checked.
+
 {title:What's new in version 2.0.2}
 
 {pstd}

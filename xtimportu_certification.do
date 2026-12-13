@@ -1,4 +1,4 @@
-* CERTIFICATION FILE for xtimportu 2.0.2
+* CERTIFICATION FILE for xtimportu 2.0.3
 * (the files are written to temporary files; no download is needed)
 version 16.0
 clear all
@@ -236,5 +236,33 @@ file close `fh'
 quietly xtimportu delimited "`fix'", clear
 assert unit[3] == "South" + char(10) + "East" & value[3] == 1
 
+* 2.0.3: daily fallback by unit and period, below a long preamble
+file open `fh' using "`fix'", write replace
+forvalues i = 1/20 {
+	file write `fh' "note,," _n
+}
+file write `fh' "id,Obs.,price" _n "X,2024-02-28,2" _n "X,2024-02-29,3" _n
+file write `fh' "X,2024,5" _n "X,2025-03-04,8" _n "Y,2024-02-28,4" _n
+file write `fh' "Y,2024-02-29,7" _n
+file close `fh'
+local opts "clear panel(id) timevar(obs) tfrequency(Y)"
+quietly xtimportu delimited "`fix'", `opts' aggregate(sum)
+assert r(header) == 21 & r(duplicates) == 1 & _N == 3
+assert price[1] == 5 & price[2] == 8 & price[3] == 11
+quietly xtimportu delimited "`fix'", `opts'
+assert price[1] == 5 & price[3] == 4
+foreach range in A0 B2:A2 A1:Z99 {
+	capture xtimportu excel "`qx'", clear cellrange(`range')
+	assert _rc == 198
+}
+file open `fh' using "`fix'", write replace
+file write `fh' "region,2020,2021" _n `"""' "a" _char(13) "b" _char(13) _n ///
+	_n "c" _n "d" _char(13) _char(13) _n "e" `"""' ",1,2" _n
+file close `fh'
+quietly xtimportu delimited "`fix'", clear
+assert unit == "a" + char(13) + "b" + char(13) + char(10) + char(10) + ///
+	"c" + char(10) + "d" + char(13) + char(13) + char(10) + "e"
+capture xtimportu excel "`base'_absent.xlsx", clear
+assert _rc == 601
+
 di as res _n "xtimportu: all certification checks passed"
-* an extra line to even the total number
