@@ -1,4 +1,4 @@
-*! version 2.0.4  13dec2026  I I Bolotov
+*! version 2.0.5  13dec2026  I I Bolotov
 program define xtimportu, rclass
 	version 16.0
 	/*
@@ -83,15 +83,21 @@ program define xtimportu, rclass
 			loc sub "delimited"
 		}
 		else {
-			// without sheet(), the other sheets are tried in turn
-			if ! ustrregexm(strlower(`"`options'"'), "(^| )sh(e(et?)?)?\(") {
-				qui import excel using `"`file'"', describe
-				loc nsh = r(N_worksheet)
-				forv i = 1/`nsh' {
-					loc sh`i' `"`r(worksheet_`i')'"'
-				}
+			// The stored range gives the origin, not the populated bounds.
+			loc 0 `", `options'"'
+			syntax [, SHeet(string) CELLRAnge(string) *]
+			qui import excel using `"`file'"', describe
+			loc nsh 0
+			forv i = 1/`r(N_worksheet)' {
+				if `"`sheet'"' != "" & `"`sheet'"' != `"`r(worksheet_`i')'"' continue
+				loc ++nsh
+				loc sh`nsh' `"`r(worksheet_`i')'"'
+				loc rg`nsh' "`r(range_`i')'"
 			}
-			qui import excel using `"`file'"', allstring clear `options'
+			if !`nsh' {
+				di as err `"worksheet `sheet' not found"'
+				exit 601
+			}
 		}
 	}
 	if "`sub'" == "delimited" {
@@ -125,14 +131,35 @@ program define xtimportu, rclass
 		qui import `sub' `raw', clear `options'
 		loc hdr 1
 	}
-	// preformat(): commands on the grid (variables A, B, ... or v1, v2, ...)
-	`preformat'
 	// find the header, the identifiers, the periods and the values
 	loc _xu_hdr `hdr'
 	tempvar _xu_tord
 	loc _xu_dc
 	loc i 1
-	while `i' < 0`nsh' {
+	while 1 {
+		if "`sub'" == "excel" {
+			loc read `"import excel using `"`file'"', sheet(`"`sh`i''"')"'
+			loc read `"`read' allstring clear `options'"'
+			// A bounded request with values on all four edges proves its
+			// own validity. Avoid importing the rest of a large sheet.
+			loc tight 0
+			loc addr "[A-Z]{1,3}0*[1-9][0-9]{0,6}"
+			if ustrregexm(strupper(`"`cellrange'"'), "^`addr':`addr'$") {
+				qui `read' cellrange(`cellrange')
+				mata: st_local("tight", strofreal(_xu_bounds() ==		///
+					(1, 1, st_nobs(), st_nvar())))
+			}
+			if !`tight' {
+				qui `read'
+				mata: _xu_window(st_local("rg`i'"), st_local("cellrange"))
+			}
+		}
+		// preformat() sees the selected grid, with its original column names
+		`preformat'
+		if `i' >= 0`nsh' {
+			mata: _xu_main()
+			continue, break
+		}
 		cap mata: _xu_main()
 		if _rc != 459 {
 			if _rc mata: _xu_main()
@@ -141,11 +168,7 @@ program define xtimportu, rclass
 		loc ++i
 		di as txt `"note: no time periods in sheet "`sh`=`i'-1''"; "'	///
 			`"sheet "`sh`i''" is read"'
-		qui import excel using `"`file'"', sheet(`"`sh`i''"') allstring	///
-			clear `options'
-		`preformat'
 	}
-	if `i' >= 0`nsh' mata: _xu_main()
 	if "`_xu_dc'" != "" di as txt "note: commas were read as decimal "	///
 		"separators (no cell has a decimal point)"
 	if "`_xu_sort'" != "" sort `_xu_sort'
@@ -363,6 +386,74 @@ void _xu_breaks()
 /* ------------------------------------------------------------------------- */
 /* the grid                                                                  */
 /* ------------------------------------------------------------------------- */
+/* Convert a worksheet address to a position in the imported sheet. The
+   variables still have their physical Excel letters. */
+real rowvector _xu_address(string scalar cell, real scalar offset)
+{
+	if (!ustrregexm(cell, "^([A-Z]{1,3})0*([0-9]{1,7})$")) return((., .))
+	return((strtoreal(ustrregexs(2)) - offset, _st_varindex(ustrregexs(1))))
+}
+
+/* A formatted blank can extend either edge of import excel's stored range.
+   Scan one column at a time; the result is in grid coordinates. */
+real rowvector _xu_bounds()
+{
+	real rowvector lo, hi
+	real vector ix
+	real scalar j
+	lo = (., .)
+	hi = (0, 0)
+	for (j = 1; j <= st_nvar(); j++) {
+		ix = selectindex(st_sdata(., j) :!= "")
+		if (!length(ix)) continue
+		if (lo[2] == .) lo[2] = j
+		hi[2] = j
+		if (ix[1] < lo[1]) lo[1] = ix[1]
+		if (ix[length(ix)] > hi[1]) hi[1] = ix[length(ix)]
+	}
+	return((lo, hi))
+}
+
+/* Resolve omitted endpoints against the populated rectangle. Do not trim
+   blank rows or columns within the requested rectangle. */
+void _xu_window(string scalar stored, string scalar spec)
+{
+	real rowvector bounds, lo, hi, a, b
+	real scalar p, offset
+	string scalar s
+	bounds = _xu_bounds()
+	lo = bounds[1..2]
+	hi = bounds[3..4]
+	a = lo
+	b = hi
+	if (spec != "") {
+		if (!ustrregexm(stored, "^[A-Z]+([0-9]+)")) {
+			errprintf("cellrange(%s) invalid\n", spec)
+			exit(198)
+		}
+		offset = strtoreal(ustrregexs(1)) - 1
+		s = strupper(strtrim(spec))
+		p = strpos(s, ":")
+		if (!p) a = _xu_address(s, offset)
+		else {
+			if (p > 1) a = _xu_address(substr(s, 1, p - 1), offset)
+			b = _xu_address(substr(s, p + 1, .), offset)
+		}
+		if (any(a :< lo) | any(a :> b) | any(b :> hi)) {
+			errprintf("cellrange(%s) invalid\n", spec)
+			exit(198)
+		}
+	}
+	if (!hi[1]) {
+		errprintf("no data found\n")
+		exit(2000)
+	}
+	if (a[1] > 1 | b[1] < st_nobs())
+		stata("quietly keep in " + strofreal(a[1]) + "/" + strofreal(b[1]))
+	if (a[2] > 1 | b[2] < st_nvar())
+		stata("quietly keep " + st_varname(a[2]) + "-" + st_varname(b[2]))
+}
+
 string matrix _xu_grid(real scalar hdr, string rowvector vn)
 {
 	real scalar i, j, k
@@ -1206,7 +1297,8 @@ void _xu_main()
 	tos  = st_local("tostring") != ""
 	G    = _xu_grid(hdr, vn)
 	rr = selectindex(rowsum(G :!= "") :> 0)
-	if (!rows(rr)) {
+	/* A single empty row yields a 1 by 0 index vector. */
+	if (!length(rr)) {
 		errprintf("no data found\n")
 		exit(2000)
 	}

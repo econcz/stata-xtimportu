@@ -1,4 +1,4 @@
-* CERTIFICATION FILE for xtimportu 2.0.4
+* CERTIFICATION FILE for xtimportu 2.0.5
 * (the files are written to temporary files; no download is needed)
 version 16.0
 clear all
@@ -306,5 +306,47 @@ capture xtimportu excel "`qx'", clear cellrange(B4:E8)
 assert _rc == 198
 capture xtimportu excel "`qx'", clear cellrange(C5:E5)
 assert _rc == 2000
+
+* 2.0.5: formatting alone must not extend the populated rectangle.
+foreach ext in xls xlsx {
+	local book "`base'_styled.`ext'"
+	quietly {
+		putexcel set "`book'", replace sheet(Cover)
+		putexcel A1 = "Contents" B1 = "Notes"
+		putexcel save
+		putexcel set "`book'", modify sheet("The data")
+		putexcel A1, bold
+		putexcel D5 = "ID" E5 = 2022 F5 = 2023
+		putexcel D6 = "Lyon" E6 = 311 F6 = 312
+		putexcel F7, bold
+		putexcel D8 = "Nice" E8 = 321 F8 = 322
+		putexcel AN33, bold
+		putexcel save
+		putexcel set "`book'", modify sheet(Empty)
+		putexcel J9, bold
+		putexcel save
+	}
+	quietly xtimportu excel "`book'", clear
+	assert r(header) == 1 & _N == 4 & value[1] == 311 & value[4] == 322
+	foreach range in :F8 D5 D5:F8 {
+		quietly xtimportu excel "`book'", clear sheet("The data") ///
+			cellrange(`range') panel(D)
+		assert r(header) == 1 & unit[1] == "Lyon" & unit[4] == "Nice"
+	}
+	foreach range in D4 C5 A1 :F9 D5:G8 D5:AN33 {
+		capture xtimportu excel "`book'", clear sheet("The data") ///
+			cellrange(`range')
+		assert _rc == 198
+	}
+	capture xtimportu excel "`book'", clear sheet("The data") cellrange(D7:F7)
+	assert _rc == 2000
+	capture xtimportu excel "`book'", clear sheet(Empty)
+	assert _rc == 2000
+	* With no populated rectangle, an explicit address is out of bounds.
+	capture xtimportu excel "`book'", clear sheet(Empty) cellrange(J9)
+	assert _rc == 198
+	capture xtimportu excel "`book'", clear sheet(Cover)
+	assert _rc == 459
+}
 
 di as res _n "xtimportu: all certification checks passed"

@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.0.4  13dec2026}{...}
+{* *! version 2.0.5  13dec2026}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] import excel" "help import excel"}{...}
 {vieweralsosee "[D] import delimited" "help import delimited"}{...}
@@ -175,13 +175,19 @@ bindquote(loose)} if that fails). CR, LF and CR LF are kept as in the file.
 A file with an Excel extension
 that is not a workbook is read as delimited text, and an HTML or XML file (e.g.
 an error page saved under the name of a data file) is rejected. Without {opt
-sheet()}, a workbook whose first sheet has no periods or no values (e.g. a
-README or contents sheet) is read from the next sheet that has them. Empty rows
-and columns are dropped. In {opt cellrange()}, give the first cell (e.g.
-{cmd:B2}), the last cell ({cmd::C3}) or both ({cmd:A1:C3}). Addresses are
-absolute. Reversed endpoints or cells outside the used rectangle give
-r(198). If the sheet starts at C5, {cmd::E8} starts at C5, whereas
-{cmd:A1:E8} gives r(198). The header is counted from the first row read.
+sheet()}, if a cover or contents sheet gives r(459), the next sheet is tried.
+
+{pstd}
+{bf:Excel ranges.} The smallest rectangle enclosing cells with values sets
+the limits. Formatting an empty cell does not extend them. Give the first
+cell ({cmd:B2}), the last cell ({cmd::C3}) or both ({cmd:A1:C3}) in
+{opt cellrange()}. Omitted endpoints use the limits of the rectangle.
+Addresses and column letters are absolute. If only D5:F8 contains data,
+{cmd::F8} starts at D5, {cmd:panelvar(D)} selects column D and {cmd:D5:G8}
+gives r(198). The header is counted from the first selected row, including
+blank rows within the selection. {opt preformat()} sees the selected grid.
+An empty sheet gives r(2000) without a range. With an explicit address it
+gives r(198), because no address lies inside a populated rectangle.
 
 {pstd}
 {bf:Periods.} A cell is a period if it reads as one of:
@@ -514,6 +520,10 @@ years;{p_end}
 {it:totals} (r(198)): a year repeated more often than the periods of
 {opt tfrequency()}, e.g. quarters and an annual total under the same
 year;{p_end}
+{phang2}{c -} {it:cellrange(...) invalid} (r(198)): malformed or reversed
+addresses, or an endpoint outside the populated rectangle;{p_end}
+{phang2}{c -} {it:no data found} (r(2000)): the sheet is empty or a valid
+selection contains no values, even if some cells have formatting;{p_end}
 {phang2}{c -} {it:no data rows below the header} (r(2000)): no numbers
 under the periods;{p_end}
 {phang2}{c -} {it:no rows match regex()} (r(2000));{p_end}
@@ -550,6 +560,14 @@ limit of Stata; the Python, R, Julia and MATLAB/Octave versions keep them
 whole.{p_end}
 
 {marker whatsnew}{...}
+{title:What's new in version 2.0.5}
+
+{pstd}
+Formatted empty cells no longer change Excel range limits or the reported
+header row. A blank row selected inside a table gives r(2000), as does a
+sheet with formatting alone. A populated time column without recognizable
+periods still gives r(459).
+
 {title:What's new in version 2.0.4}
 
 {pstd}
