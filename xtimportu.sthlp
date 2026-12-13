@@ -372,8 +372,11 @@ sources, and generated tables) gives the same result in all five languages.
 {title:Examples}
 
 {pstd}
-The examples create their files from Stata datasets, so that they can be
-run as they are.
+Run the examples in order in an empty working directory. They create or
+replace files there. Example 1 uses {cmd:webuse} to download Grunfeld's
+investment data. The other examples work offline. Run the {cmd:file}
+commands in each example together so that the local file handle remains
+defined.
 
         * Example 1: a wide Excel sheet, one column per year
         * sample (Grunfeld's investment data, 10 firms, 1935-1954)
@@ -429,6 +432,7 @@ run as they are.
 
         * Example 5: the layout of the IMF World Economic Outlook database
         * (tab-delimited text with an .xls extension, as the WEO exports)
+        {cmd:. tempname f}
         {cmd:. file open `f' using weo.xls, write replace}
         {cmd:. file write `f' "WEO Country Code" _tab "ISO" _tab }{...}
 {cmd:"WEO Subject Code" _tab "Country" _tab "Subject Descriptor" _tab }{...}
@@ -468,6 +472,105 @@ run as they are.
 {cmd:saving(weo.dta, replace)}
         {cmd:. return list}
 
+{pstd}
+{bf:Example 7. Reported totals and daily observations.} The file contains
+daily sales for stores X and Y. Only X reports an annual total. Adding
+every row would give 10 for X, twice its reported sales.
+
+        {cmd:. tempname f}
+        {cmd:. file open `f' using sales.csv, write replace}
+        {cmd:. file write `f' "id,obs,sales" _n}
+        {cmd:. file write `f' "X,2024-02-28,2" _n "X,2024-02-29,3" _n}
+        {cmd:. file write `f' "X,2024,5" _n}
+        {cmd:. file write `f' "Y,2024-02-28,4" _n "Y,2024-02-29,7" _n}
+        {cmd:. file close `f'}
+        {cmd:. xtimportu delimited sales.csv, clear timevar(obs) }{...}
+{cmd:tfrequency(Y) aggregate(sum)}
+        {cmd:. return list}
+        {cmd:. isid unit year}
+        {cmd:. assert _N == 2}
+        {cmd:. assert sales == 5 if unit == "X"}
+        {cmd:. assert sales == 11 if unit == "Y"}
+        {cmd:. list, noobs}
+
+{pstd}
+The reported total replaces both daily rows for X. The daily rows for
+Y become one annual observation. Only Y contributes to
+{cmd:r(duplicates)}, which is 1. This choice is made for each unit and
+period. For a stock instead of a flow, check the order of the rows and
+consider {cmd:aggregate(last)}.
+
+{pstd}
+{bf:Example 8. An Excel range away from A1.} Here the table starts at
+D5. The header is in row 1 of the selection. Formatting empty cells
+outside D5:F8 does not extend the table.
+
+        {cmd:. putexcel set stores.xlsx, replace}
+        {cmd:. putexcel D5 = "Store" E5 = 2022 F5 = 2023}
+        {cmd:. putexcel D6 = "Lyon" E6 = 11 F6 = 12}
+        {cmd:. putexcel D8 = "Nice" E8 = 21 F8 = 22}
+        {cmd:. putexcel save}
+        {cmd:. xtimportu excel stores.xlsx, clear cellrange(:F8)}
+        {cmd:. assert r(header) == 1 & r(N_g) == 2 & r(T) == 2}
+        {cmd:. isid unit year}
+        {cmd:. list, sepby(unit)}
+
+{pstd}
+The four observations are Lyon 2022 11, Lyon 2023 12, Nice 2022 21
+and Nice 2023 22. The empty row between the stores adds no observations.
+{cmd:cellrange(D5)} and {cmd:cellrange(D5:F8)} give the same result.
+Column D remains D if a command in {cmd:preformat()} refers to it.
+
+{pstd}
+{bf:Example 9. Distinguishing an invalid range from an empty one.}
+Use the workbook from Example 8. A1 is outside the populated rectangle;
+row 7 is inside it but empty. Capture the expected errors and check
+{cmd:_rc} immediately, before the next command changes it.
+
+        {cmd:. capture xtimportu excel stores.xlsx, clear }{...}
+{cmd:cellrange(A1:F8)}
+        {cmd:. assert _rc == 198}
+        {cmd:. capture xtimportu excel stores.xlsx, clear }{...}
+{cmd:cellrange(D7:F7)}
+        {cmd:. assert _rc == 2000}
+
+{pstd}
+{bf:Example 10. Reading compact dates.} Without a mask, the eight
+digits in this time column are not interpreted as dates. A named
+column with values but no recognized periods gives {cmd:r(459)}.
+
+        {cmd:. tempname f}
+        {cmd:. file open `f' using dates.csv, write replace}
+        {cmd:. file write `f' "id,obs,sales" _n}
+        {cmd:. file write `f' "X,20240228,2" _n "X,20240229,3" _n}
+        {cmd:. file close `f'}
+        {cmd:. capture xtimportu delimited dates.csv, clear timevar(obs)}
+        {cmd:. assert _rc == 459}
+        {cmd:. xtimportu delimited dates.csv, clear timevar(obs) }{...}
+{cmd:tformat(YMD)}
+        {cmd:. isid unit date}
+        {cmd:. assert date[2] == td(29feb2024)}
+
+{pstd}
+{bf:Example 11. Check the key and the coverage.} Reuse the GDP file
+from Example 2. A missing value is not a missing row. Save the returned
+counts before running other commands that overwrite {cmd:r()}.
+
+        {cmd:. xtimportu delimited gdp.csv, clear dpcomma}
+        {cmd:. local cells = r(N_g) * r(T)}
+        {cmd:. isid unit quarter}
+        {cmd:. assert _N == `cells'}
+        {cmd:. count if missing(value)}
+        {cmd:. assert r(N) == 1}
+        {cmd:. xtimportu delimited gdp.csv, clear dpcomma noempty}
+        {cmd:. assert _N == 5}
+
+{pstd}
+The complete grid has six rows. {cmd:noempty} removes Czechia's last
+quarter because it has no value. Do not treat the five remaining rows
+as a balanced panel, or fill the gap with zero unless the source says
+that a missing entry means zero.
+
 {marker results}{...}
 {title:Stored results}
 
@@ -479,10 +582,11 @@ run as they are.
 {synopt:{cmd:r(N)}}number of observations{p_end}
 {synopt:{cmd:r(N_g)}}number of units{p_end}
 {synopt:{cmd:r(T)}}number of periods{p_end}
-{synopt:{cmd:r(header)}}row of the header in the file (0 if none){p_end}
+{synopt:{cmd:r(header)}}header row in the selected grid (0 if absent);
+empty lines in delimited text do not count{p_end}
 {synopt:{cmd:r(nonnumeric)}}number of non-numeric cells set to
 missing{p_end}
-{synopt:{cmd:r(duplicates)}}number of repeated rows left out{p_end}
+{synopt:{cmd:r(duplicates)}}repeated rows left out or combined{p_end}
 
 {p2col 5 23 26 2: Macros}{p_end}
 {synopt:{cmd:r(layout)}}{cmd:wide} or {cmd:long}{p_end}
