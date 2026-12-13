@@ -1,4 +1,4 @@
-* CERTIFICATION FILE for xtimportu 2.0.5
+* CERTIFICATION FILE for xtimportu 2.0.2
 * (the files are written to temporary files; no download is needed)
 version 16.0
 clear all
@@ -236,7 +236,7 @@ file close `fh'
 quietly xtimportu delimited "`fix'", clear
 assert unit[3] == "South" + char(10) + "East" & value[3] == 1
 
-* 2.0.3: daily fallback by unit and period, below a long preamble
+* 2.0.2: daily fallback by unit and period, below a long preamble
 file open `fh' using "`fix'", write replace
 forvalues i = 1/20 {
 	file write `fh' "note,," _n
@@ -267,7 +267,7 @@ assert unit == "a" + char(13) + "b" + char(13) + char(10) + char(10) + ///
 capture xtimportu excel "`base'_absent.xlsx", clear
 assert _rc == 601
 
-* 2.0.4: a value is not a column name, even far below the header
+* 2.0.2: a value is not a column name, even far below the header
 * Both a date-like note and a plain note follow the false match.
 foreach n in 0 22 {
 	foreach note in 2021 memo {
@@ -307,7 +307,7 @@ assert _rc == 198
 capture xtimportu excel "`qx'", clear cellrange(C5:E5)
 assert _rc == 2000
 
-* 2.0.5: formatting alone must not extend the populated rectangle.
+* 2.0.2: formatting alone must not extend the populated rectangle.
 foreach ext in xls xlsx {
 	local book "`base'_styled.`ext'"
 	quietly {

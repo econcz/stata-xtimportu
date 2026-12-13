@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.0.5  13dec2026}{...}
+{* *! version 2.0.2  13dec2026}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] import excel" "help import excel"}{...}
 {vieweralsosee "[D] import delimited" "help import delimited"}{...}
@@ -560,51 +560,34 @@ limit of Stata; the Python, R, Julia and MATLAB/Octave versions keep them
 whole.{p_end}
 
 {marker whatsnew}{...}
-{title:What's new in version 2.0.5}
-
-{pstd}
-Formatted empty cells no longer change Excel range limits or the reported
-header row. A blank row selected inside a table gives r(2000), as does a
-sheet with formatting alone. A populated time column without recognizable
-periods still gives r(459).
-
-{title:What's new in version 2.0.4}
-
-{pstd}
-Values in observations no longer supply names for {opt timevar()}.
-A repeated name can move to another column in the final header.
-The help now explains how a blank worksheet margin affects ranges.
-
-{title:What's new in version 2.0.3}
-
-{pstd}
-A reported total and its daily observations are no longer counted twice.
-The search for a named time column no longer stops at row 20. A lone CR
-in a quoted field stays a single CR, even in a file with CR LF. A missing
-file gives r(601) before the file type is checked.
-
 {title:What's new in version 2.0.2}
 
 {pstd}
-Version 2.0.2 corrects four errors found by an independent test of the
-five language versions:
+In long tables, {cmd:xtimportu} now identifies the header before selecting
+rows by frequency. A year above a series of months no longer replaces the
+header when {cmd:tfrequency(M)} is specified. The search for a named
+{opt timevar()} continues past row 20 and uses the last matching header
+before the data, even if the name moves to another column. An observation
+cannot supply the column name.
 
-{p 8 10 2}
-- a time column without any period (e.g. text, or dates such as
-{cmd:20240229} without {opt tformat()}) stops with r(459); before, it gave
-a panel with missing dates;{p_end}
-{p 8 10 2}
-- in a long table, the header is found before the rows are selected by
-frequency, so that a first row of another frequency (e.g. a year above
-months with {cmd:tfrequency(M)}) no longer takes the place of the
-header;{p_end}
-{p 8 10 2}
-- a wide table with a single period of the frequency of
-{opt tfrequency()} no longer stops with a Mata error;{p_end}
-{p 8 10 2}
-- line breaks within quoted cells are kept as in the file (CR LF or LF),
-as in the other language versions, and weeks that cannot be
-aggregated by {opt tfrequency()} get a clear error message.{p_end}
+{pstd}
+A reported year, half year, quarter, or month takes precedence over daily
+observations for the same unit and period. Days still contribute where no
+such total is reported. A wide table with one selected period no longer
+causes a Mata error.
+
+{pstd}
+Populated cells determine the Excel bounds. Formatting alone no longer
+changes the header or extends the range. Column letters refer to the
+original worksheet; header rows are counted from the selected grid.
+Invalid ranges give r(198). An empty sheet, a blank selection within the
+table, or a header without observations gives r(2000).
+
+{pstd}
+Quoted fields preserve CR, LF, and CR LF exactly. A missing file gives
+r(601). A time column without recognizable periods (e.g. {cmd:20240229}
+without {opt tformat()}) and unsupported conversions from weeks now give
+clear r(459) messages.
 
 {title:What's new in version 2.0.0}
 

@@ -1,4 +1,4 @@
-*! version 2.0.5  13dec2026  I I Bolotov
+*! version 2.0.2  13dec2026  I I Bolotov
 program define xtimportu, rclass
 	version 16.0
 	/*
