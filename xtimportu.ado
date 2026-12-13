@@ -1,4 +1,4 @@
-*! version 2.0.3  13dec2026  I I Bolotov
+*! version 2.0.4  13dec2026  I I Bolotov
 program define xtimportu, rclass
 	version 16.0
 	/*
@@ -1246,13 +1246,26 @@ void _xu_main()
 	lc = tcol = 0
 	nl = min((R, 500))
 	if (st_local("timevar") != "") {
+		if (st_local("series") != "") {
+			errprintf("series() requires a wide table\n")
+			exit(198)
+		}
+		/* Only search the heading, never the observations. A lone title
+		   is not a table row. The last matching row wins across columns. */
 		hd = J(1, C, "")
+		tn = _xu_name(st_local("timevar"), "-")
 		for (r = 1; r <= R; r++) {
+			if (sum(G[r, .] :!= "") < 2) continue
+			P = _xu_perv(G[r, .]', mask, 365)
+			if (any(P[., 2] :< .)) break
 			for (j = 1; j <= C; j++) {
-				if (_xu_name(G[r, j], "") == _xu_name(st_local("timevar"), "-"))
+				if (_xu_name(G[r, j], "") == tn) {
+					h = r
+					hd = J(1, C, "")
 					hd[j] = G[r, j]
+					break
+				}
 			}
-			if (any(hd :!= "")) break
 		}
 		kv = _xu_cols(st_local("timevar"), vn, hd, vn, cc, "timevar()")
 		if (cols(kv) != 1) {
@@ -1260,6 +1273,7 @@ void _xu_main()
 			exit(198)
 		}
 		tcol = kv[1]
+		if (hd[tcol] == "") h = 0
 	}
 	else {
 		for (j = 1; j <= C; j++) {
@@ -1489,6 +1503,8 @@ void _xu_main()
 		errprintf("series() requires a wide table\n")
 		exit(198)
 	}
+	/* A year in a title above a named header is not an observation. */
+	if (st_local("timevar") != "" & h) G[|1,tcol \ h,tcol|] = J(h, 1, "")
 	P = _xu_perv(G[., tcol], mask, 365)
 	daily = P[., 2] :== 365
 	P = _xu_days(P, F)
@@ -1499,13 +1515,7 @@ void _xu_main()
 		errprintf("no time periods found in the time column\n")
 		exit(459)
 	}
-	h = Dr[1] > 1 ? Dr[1] - 1 : 0
-	if (st_local("timevar") != "") {
-		for (r = 1; r < Dr[1]; r++) {
-			if (_xu_name(G[r, tcol], "") == _xu_name(st_local("timevar"), "-"))
-				h = r
-		}
-	}
+	if (st_local("timevar") == "" | !h) h = Dr[1] - 1
 	if (F < . & F <= 12 & !any(P[., 2] :== F)) P = _xu_down(P, F)
 	if (F >= .) F = _xu_mode(P[., 2])
 	Dr = F < . ? selectindex(P[., 2] :== F) : J(0, 1, .)

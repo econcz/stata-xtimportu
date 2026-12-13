@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.0.3  13dec2026}{...}
+{* *! version 2.0.4  13dec2026}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] import excel" "help import excel"}{...}
 {vieweralsosee "[D] import delimited" "help import delimited"}{...}
@@ -178,8 +178,10 @@ an error page saved under the name of a data file) is rejected. Without {opt
 sheet()}, a workbook whose first sheet has no periods or no values (e.g. a
 README or contents sheet) is read from the next sheet that has them. Empty rows
 and columns are dropped. In {opt cellrange()}, give the first cell (e.g.
-{cmd:B2}), the last cell ({cmd::C3}) or both ({cmd:A1:C3}). Reversed
-endpoints and cells beyond the last used row or column give r(198).
+{cmd:B2}), the last cell ({cmd::C3}) or both ({cmd:A1:C3}). Addresses are
+absolute. Reversed endpoints or cells outside the used rectangle give
+r(198). If the sheet starts at C5, {cmd::E8} starts at C5, whereas
+{cmd:A1:E8} gives r(198). The header is counted from the first row read.
 
 {pstd}
 {bf:Periods.} A cell is a period if it reads as one of:
@@ -215,7 +217,12 @@ extends over the empty (merged) cells to its right. Among the first 500
 rows, the time column is the column whose cells are mostly periods with the
 most distinct ones. The table is wide if the header has at least two
 periods and at least as many as the time column; otherwise it is long.
-{opt timevar()} makes it long. A named time column can start below row 20.
+{opt timevar()} makes it long. There is no row limit for a named header.
+Only rows with at least two nonempty cells are considered. The search
+stops before the first such row containing a period in any column.
+The last row with the requested name wins, using the leftmost match
+in that row. A name found only in the data gives r(111). Use a column
+letter or position if a title or a header itself contains a period.
 
 {pstd}
 {bf:Wide tables.} The columns of the chosen frequency are kept; columns of
@@ -543,6 +550,13 @@ limit of Stata; the Python, R, Julia and MATLAB/Octave versions keep them
 whole.{p_end}
 
 {marker whatsnew}{...}
+{title:What's new in version 2.0.4}
+
+{pstd}
+Values in observations no longer supply names for {opt timevar()}.
+A repeated name can move to another column in the final header.
+The help now explains how a blank worksheet margin affects ranges.
+
 {title:What's new in version 2.0.3}
 
 {pstd}

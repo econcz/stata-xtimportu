@@ -1,4 +1,4 @@
-* CERTIFICATION FILE for xtimportu 2.0.3
+* CERTIFICATION FILE for xtimportu 2.0.4
 * (the files are written to temporary files; no download is needed)
 version 16.0
 clear all
@@ -259,10 +259,52 @@ file open `fh' using "`fix'", write replace
 file write `fh' "region,2020,2021" _n `"""' "a" _char(13) "b" _char(13) _n ///
 	_n "c" _n "d" _char(13) _char(13) _n "e" `"""' ",1,2" _n
 file close `fh'
+capture xtimportu delimited "`fix'", clear timevar(region) series(region)
+assert _rc == 198
 quietly xtimportu delimited "`fix'", clear
 assert unit == "a" + char(13) + "b" + char(13) + char(10) + char(10) + ///
 	"c" + char(10) + "d" + char(13) + char(13) + char(10) + "e"
 capture xtimportu excel "`base'_absent.xlsx", clear
 assert _rc == 601
+
+* 2.0.4: a value is not a column name, even far below the header
+* Both a date-like note and a plain note follow the false match.
+foreach n in 0 22 {
+	foreach note in 2021 memo {
+		file open `fh' using "`fix'", write replace
+		file write `fh' "id,obs,price,note" _n
+		forvalues i = 1/`n' {
+			file write `fh' "X,2019,2,ok" _n
+		}
+		file write `fh' "X,2024,5,ghost" _n "X,2025,9,`note'" _n
+		file close `fh'
+		capture xtimportu delimited "`fix'", clear timevar(ghost)
+		assert _rc == 111
+	}
+}
+file open `fh' using "`fix'", write replace
+* A year alone above the real header is a title, not an observation.
+file write `fh' "obs,comment,stale" _n ",2023," _n
+file write `fh' "id,Obs.,price" _n "X,2024,5" _n
+file close `fh'
+quietly xtimportu delimited "`fix'", clear timevar(obs) panel(id)
+assert r(header) == 3 & _N == 1 & price == 5 & year == 2024
+
+* Worksheet addresses are absolute; the header is relative to the import.
+quietly {
+	putexcel set "`qx'", replace
+	putexcel C5 = "id" D5 = 2022 E5 = 2023
+	putexcel C6 = "Lyon" D6 = 11 E6 = 12
+	putexcel C8 = "Nice" D8 = 21 E8 = 22
+	putexcel save
+}
+foreach range in :E8 C5 C5:E8 {
+	quietly xtimportu excel "`qx'", clear cellrange(`range') panel(C)
+	assert r(header) == 1 & _N == 4 & value[1] == 11 & value[4] == 22
+}
+capture xtimportu excel "`qx'", clear cellrange(B4:E8)
+assert _rc == 198
+capture xtimportu excel "`qx'", clear cellrange(C5:E5)
+assert _rc == 2000
 
 di as res _n "xtimportu: all certification checks passed"
