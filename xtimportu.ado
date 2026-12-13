@@ -1,4 +1,4 @@
-*! version 2.0.0  11dec2026  I I Bolotov
+*! version 2.0.2  13dec2026  I I Bolotov
 program define xtimportu, rclass
 	version 16.0
 	/*
@@ -11,7 +11,7 @@ program define xtimportu, rclass
 		the panel. Wide data need no transposition and no package from SSC.
 
 		Author: Ilya Bolotov, MBA, Ph.D.
-		Date: 11 December 2026
+		Date: 13 December 2026
 	*/
 	// subcommand (abbreviations as in import)
 	gettoken sub 0 : 0, parse(" ,")
@@ -104,7 +104,9 @@ program define xtimportu, rclass
 			loc delopt = cond("`dlm'" == "tab", "delimiters(tab)",		///
 				`"delimiters("`dlm'")"')
 		}
-		// quoted cells may contain line breaks (loose binding if it fails)
+		// quoted cells may contain line breaks (loose binding if it fails);
+		// they are kept as in the file (CR LF or LF)
+		loc eol "text"
 		loc bq = cond(ustrregexm(`"`lo'"', "(^| )bind"), "", "bindquote(strict)")
 		cap qui import delimited using `"`file'"', varnames(nonames)		///
 			stringcols(_all) `encopt' `delopt' `bq' clear `options'
@@ -282,6 +284,7 @@ string scalar _xu_delim(string scalar f, string scalar enc)
 string matrix _xu_grid(real scalar hdr, string rowvector vn)
 {
 	real scalar i, j, k
+	real colvector b
 	string matrix G
 	string colvector s
 	string scalar f
@@ -301,7 +304,19 @@ string matrix _xu_grid(real scalar hdr, string rowvector vn)
 		}
 	}
 	if (hdr) G = vn \ G
-	return(ustrtrim(G))
+	G = ustrtrim(G)
+	/* line breaks within quoted cells of a text file as in the file: CR LF */
+	/* is read as CR, which becomes CR LF again; LF stays LF              */
+	if (st_local("eol") != "") {
+		for (j = 1; j <= cols(G); j++) {
+			b = selectindex(strpos(G[., j], char(13)))
+			for (i = 1; i <= length(b); i++) {
+				f = subinstr(G[b[i], j], char(13) + char(10), char(13), .)
+				G[b[i], j] = subinstr(f, char(13), char(13) + char(10), .)
+			}
+		}
+	}
+	return(G)
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1380,7 +1395,7 @@ void _xu_main()
 		st_addobs(N)
 		idx = (1::N)'
 		u   = ceil(idx' :/ nT)
-		tv  = tt'[mod(idx' :- 1, nT) :+ 1]
+		tv  = colshape(tt[mod(idx :- 1, nT) :+ 1], 1)
 		if (cols(pcol)) {
 			for (j = 1; j <= n1; j++) _xu_addstr(tk[j], S[rep[u], pcol[j]],
 				hd[pcol[j]], 1)
@@ -1405,16 +1420,32 @@ void _xu_main()
 		exit(198)
 	}
 	P = _xu_perv(G[., tcol], mask, F)
+	/* the header is the row above the first period of any frequency, or   */
+	/* the row of the name of timevar() above it                           */
+	Dr = selectindex(P[., 2] :< .)
+	if (!rows(Dr)) {
+		errprintf("no time periods found in the time column\n")
+		exit(459)
+	}
+	h = Dr[1] > 1 ? Dr[1] - 1 : 0
+	if (st_local("timevar") != "") {
+		for (r = 1; r < Dr[1]; r++) {
+			if (_xu_name(G[r, tcol], "") == _xu_name(st_local("timevar"), "-"))
+				h = r
+		}
+	}
 	if (F < . & F <= 12 & !any(P[., 2] :== F)) P = _xu_down(P, F)
 	if (F >= .) F = _xu_mode(P[., 2])
-	Dr = selectindex(P[., 2] :== F)
+	Dr = F < . ? selectindex(P[., 2] :== F) : J(0, 1, .)
 	if (!rows(Dr)) {
-		errprintf("no %s periods in the time column\n", _xu_fadj(F))
+		if (F < . & F <= 12 & any(P[., 2] :> 12 :& P[., 2] :< .))
+			errprintf("%s periods cannot be converted to %s periods\n",
+				_xu_fadj(max(select(P[., 2], P[., 2] :< .))), _xu_fadj(F))
+		else errprintf("no %s periods in the time column\n", _xu_fadj(F))
 		exit(459)
 	}
 	if (rows(Dr) < sum(P[., 2] :< .)) printf("{txt}note: %g row(s) of other " +
 		"frequencies left out\n", sum(P[., 2] :< .) - rows(Dr))
-	h  = Dr[1] > 1 ? Dr[1] - 1 : 0
 	ic = J(1, 0, .)
 	for (c = 1; c <= C; c++) if (c != tcol & any(G[Dr, c] :!= "")) ic = ic, c
 	if (!cols(ic)) {
@@ -1624,3 +1655,4 @@ void _xu_finish(string rowvector pv, string rowvector kv, string scalar tv,
 		nonnum)
 }
 end
+* an extra line to even the total number

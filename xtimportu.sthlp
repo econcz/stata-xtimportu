@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.0.0  11dec2026}{...}
+{* *! version 2.0.2  13dec2026}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] import excel" "help import excel"}{...}
 {vieweralsosee "[D] import delimited" "help import delimited"}{...}
@@ -166,17 +166,18 @@ periods are read from their labels rather than from their positions.
 
 {pstd}
 {bf:Reading.} The file is read as a grid of strings: {cmd:import excel} with
-{opt allstring} or {cmd:import delimited} with {opt varnames(nonames)} and
-{opt stringcols(_all)}. For delimited text, the encoding (UTF-8, UTF-16 with
-or without a byte-order mark, Latin-1) and the delimiter (tab, semicolon,
-pipe or comma) are detected unless {opt encoding()} or {opt delimiters()} is
-given; quoted cells may contain line breaks ({opt bindquote(strict)}, or
-{opt bindquote(loose)} if that fails). A file with an Excel extension that
-is not a workbook is read as delimited text, and an HTML or XML file (e.g.
-an error page saved under the name of a data file) is rejected. Without
-{opt sheet()}, a workbook whose first sheet has no periods or no values
-(e.g. a README or contents sheet) is read from the next sheet that has them.
-Empty rows and columns are dropped.
+{opt allstring} or {cmd:import delimited} with {opt varnames(nonames)} and {opt
+stringcols(_all)}. For delimited text, the encoding (UTF-8, UTF-16 with or
+without a byte-order mark, Latin-1) and the delimiter (tab, semicolon, pipe or
+comma) are detected unless {opt encoding()} or {opt delimiters()} is given;
+quoted cells may contain line breaks ({opt bindquote(strict)}, or {opt
+bindquote(loose)} if that fails), which are kept as in the file (CR LF or LF).
+A file with an Excel extension
+that is not a workbook is read as delimited text, and an HTML or XML file (e.g.
+an error page saved under the name of a data file) is rejected. Without {opt
+sheet()}, a workbook whose first sheet has no periods or no values (e.g. a
+README or contents sheet) is read from the next sheet that has them. Empty rows
+and columns are dropped.
 
 {pstd}
 {bf:Periods.} A cell is a period if it reads as one of:
@@ -227,14 +228,16 @@ identifiers and the time dimension, as in the Eurostat TSV files
 ({cmd:freq,unit,geo\TIME_PERIOD}), is split at the commas.
 
 {pstd}
-{bf:Long tables.} The rows with a period of the chosen frequency are the
-data. Columns that are mostly numbers become value variables; the other
-columns are identifiers, all of which are kept. With {opt tfrequency()},
-periods of a higher frequency (e.g. months for {cmd:Y}) become periods of
-that frequency, and {opt aggregate()} combines them. Columns of whole
-numbers that are constant within each unit next to columns that vary, such
-as the decimals and the unit multiplier of SDMX files, are kept as
-identifiers.
+{bf:Long tables.} The rows with a period of the chosen frequency are the data;
+the header is the row above the first period of any frequency, or the row above
+it that holds the name given in {opt timevar()}. Columns that are mostly numbers
+become value variables; the other columns are identifiers, all of which are
+kept. With {opt tfrequency()}, periods of a higher frequency (half years,
+quarters or months, e.g. months for {cmd:Y}) become periods of that frequency,
+and {opt aggregate()} combines them; weeks are not converted, since a week may
+belong to two months or years. Columns of whole numbers that are constant within
+each unit next to columns that vary, such as the decimals and the unit
+multiplier of SDMX files, are kept as identifiers.
 
 {pstd}
 {bf:Units.} Without {opt panelvar()}, the units are given by the shortest
@@ -482,8 +485,14 @@ of a long table){p_end}
 {phang2}{c -} {it:no time periods found in the header or in a column}
 (r(459)): the periods are not recognized; use {opt tformat()}, or
 {opt preformat()} to bring them to a known form;{p_end}
-{phang2}{c -} {it:no ... periods in the header} (r(459)): no period of the
-frequency of {opt tfrequency()};{p_end}
+{phang2}{c -} {it:no time periods found in the time column} (r(459)): no
+cell of the column of {opt timevar()} is a period; use {opt tformat()},
+e.g. {cmd:tformat(YMD)} for {cmd:20240229} or {cmd:1963/07/23};{p_end}
+{phang2}{c -} {it:no ... periods in the header} (r(459)) or {it:in the time}
+{it:column}: no period of the frequency of {opt tfrequency()};{p_end}
+{phang2}{c -} {it:weekly periods cannot be converted to ... periods}
+(r(459)): weeks are not aggregated to months, quarters, half years or
+years;{p_end}
 {phang2}{c -} {it:more than 4 columns for 2020; use preformat() to drop}
 {it:totals} (r(198)): a year repeated more often than the periods of
 {opt tfrequency()}, e.g. quarters and an annual total under the same
@@ -519,7 +528,34 @@ a number between 1600 and 2299 in the header is a year.{p_end}
 {phang}{c -} {bf:Times of day.} Clock times are not periods; dates with a
 time keep the date.{p_end}
 
+{phang}{c -} {bf:Labels.} Variable labels are cut at 80 characters, the
+limit of Stata; the Python, R, Julia and MATLAB/Octave versions keep them
+whole.{p_end}
+
 {marker whatsnew}{...}
+{title:What's new in version 2.0.2}
+
+{pstd}
+Version 2.0.2 corrects four errors found by an independent test of the
+five language versions:
+
+{p 8 10 2}
+- a time column without any period (e.g. text, or dates such as
+{cmd:20240229} without {opt tformat()}) stops with r(459); before, it gave
+a panel with missing dates;{p_end}
+{p 8 10 2}
+- in a long table, the header is found before the rows are selected by
+frequency, so that a first row of another frequency (e.g. a year above
+months with {cmd:tfrequency(M)}) no longer takes the place of the
+header;{p_end}
+{p 8 10 2}
+- a wide table with a single period of the frequency of
+{opt tfrequency()} no longer stops with a Mata error;{p_end}
+{p 8 10 2}
+- line breaks within quoted cells are kept as in the file (CR LF or LF),
+as in the other language versions, and weeks that cannot be
+aggregated by {opt tfrequency()} get a clear error message.{p_end}
+
 {title:What's new in version 2.0.0}
 
 {pstd}

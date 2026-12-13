@@ -1,4 +1,4 @@
-* CERTIFICATION FILE for xtimportu 2.0.0
+* CERTIFICATION FILE for xtimportu 2.0.2
 * (the files are written to temporary files; no download is needed)
 version 16.0
 clear all
@@ -16,6 +16,7 @@ local sdm  "`base'_sdmx.csv"
 local est  "`base'_es.tsv"
 local cnb  "`base'_cnb.txt"
 local enc  "`base'_enc.csv"
+local fix  "`base'_fix.csv"
 
 * weo: the layout of the IMF World Economic Outlook exports (tab-delimited
 * text with an .xls extension, a footer below the data)
@@ -189,4 +190,51 @@ assert _N == 74
 quietly xtimportu use "`dta'", clear
 assert r(N) == 6 & "`r(layout)'" == "long" & "`r(freq)'" == "quarterly"
 
+* 2.0.2: one period of tfrequency(), no periods, header before the
+* selection by frequency, weeks, line breaks within cells
+file open `fh' using "`fix'", write replace
+file write `fh' "id,2021Q1,2021Q2,2021" _n "E,1,2,3" _n "W,4,5,9" _n
+file close `fh'
+quietly xtimportu delimited "`fix'", clear tfrequency(Y)
+assert _N == 2 & year[1] == 2021 & value[1] == 3 & value[2] == 9
+file open `fh' using "`fix'", write replace
+file write `fh' "id,obs,price" _n "X,alpha,1" _n "X,omega,2" _n
+file close `fh'
+capture xtimportu delimited "`fix'", clear timevar(obs)
+assert _rc == 459
+file open `fh' using "`fix'", write replace
+file write `fh' "maker,obs,price" _n "K,20240228,3.5" _n "K,1963/07/23,4.5" _n
+file close `fh'
+capture xtimportu delimited "`fix'", clear timevar(obs)
+assert _rc == 459
+quietly xtimportu delimited "`fix'", clear timevar(obs) tformat(YMD)
+assert _N == 2 & date[1] == td(23jul1963) & price[2] == 3.5
+file open `fh' using "`fix'", write replace
+file write `fh' "id,obs,price" _n "X,2019,1" _n "X,2020M1,2" _n "X,2020M2,3" _n
+file close `fh'
+quietly xtimportu delimited "`fix'", clear panel(id) timevar(obs) tfrequency(M)
+assert _N == 2 & month[1] == tm(2020m1) & price[2] == 3
+assert "`r(panelvar)'" == "unit" & r(header) == 1
+file open `fh' using "`fix'", write replace
+file write `fh' "id,obs,v" _n "A,2022W1,2" _n "A,2022W3,3" _n "A,2023W1,1" _n
+file close `fh'
+capture xtimportu delimited "`fix'", clear timevar(obs) tfrequency(Y)
+assert _rc == 459
+foreach e in lf crlf {
+	local nl = cond("`e'" == "crlf", char(13) + char(10), char(10))
+	file open `fh' using "`fix'", write replace
+	file write `fh' "region,2020,2021`nl'" `"""' "South`nl'East" `"""'	///
+		",1,2`nl'North,3,4`nl'"
+	file close `fh'
+	quietly xtimportu delimited "`fix'", clear
+	assert unit[3] == "South`nl'East" & value[3] == 1
+}
+file open `fh' using "`fix'", write replace
+file write `fh' "region,2020,2021" _char(13) _n `"""' "South" _n "East" `"""'	///
+	",1,2" _char(13) _n "North,3,4" _char(13) _n
+file close `fh'
+quietly xtimportu delimited "`fix'", clear
+assert unit[3] == "South" + char(10) + "East" & value[3] == 1
+
 di as res _n "xtimportu: all certification checks passed"
+* an extra line to even the total number
